@@ -10,3 +10,5 @@
 !/test_local_mcp.py
 !/wikitree.py
 !/test_wikitree.py
+!/common.py
+!/test_common.py

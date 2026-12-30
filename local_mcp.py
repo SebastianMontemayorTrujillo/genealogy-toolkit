@@ -4,6 +4,7 @@ import argparse
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from common import PAIR, REQUIRED, compare
 from research import local_path, read_csv, tokens
 
 
@@ -21,8 +22,10 @@ def search(rows, query, columns):
     return {"matches": matches, "truncated": False}
 
 
-def serve(relationships, ledger):
+def serve(relationships, ledger, other=None, pairs=None):
     links = list(read_csv(local_path(relationships), ("child_name", "parent_name")))
+    second = list(read_csv(local_path(other), REQUIRED)) if other else links
+    reviewed = list(read_csv(local_path(pairs), PAIR)) if pairs else None
     records = list(read_csv(local_path(ledger), ("id", "person", "url")))
     by_id = {row["id"].casefold(): row for row in records}
     if len(by_id) != len(records):
@@ -46,6 +49,16 @@ def serve(relationships, ledger):
                       ("child_id", "child_name", "parent_id", "parent_name", "parent_role", "source",
                        "verification_status", "candidate_status", "evidence_ids"))
 
+    @server.tool(annotations=hints)
+    def common_ancestors(left_id: str, right_id: str) -> dict[str, object]:
+        """Find lowest shared ancestors by ID. Include evidence and uncertainty on both paths.
+
+        With a second tree configured, right_id is from that tree. A match is a lead.
+        A missing match only describes the supplied trees and reviewed identities.
+        """
+        matches = compare(links, left_id, second, right_id, reviewed)
+        return {"matches": matches, "separate_trees": reviewed is not None}
+
     server.run(transport="stdio")
 
 
@@ -53,5 +66,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("relationships")
     parser.add_argument("ledger")
+    parser.add_argument("--other", help="Second local relationships CSV")
+    parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
     args = parser.parse_args()
-    serve(args.relationships, args.ledger)
+    if bool(args.other) != bool(args.pairs):
+        parser.error("Use --other and --pairs together.")
+    serve(args.relationships, args.ledger, args.other, args.pairs)

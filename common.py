@@ -1,0 +1,127 @@
+"""Find the lowest shared ancestors in one local tree or two explicitly linked trees."""
+import argparse
+import csv
+import sys
+from collections import deque
+from graphlib import CycleError, TopologicalSorter
+
+from research import local_path, read_csv
+
+REQUIRED = ("child_id", "child_name", "parent_id", "parent_name")
+STEP = REQUIRED + ("verification_status", "evidence_ids")
+PAIR = ("left_id", "right_id")
+SUMMARY = ("left_id", "left_name", "right_id", "right_name", "left_distance", "right_distance")
+
+
+def _tree(rows):
+    names, parents = {}, {}
+    for row in rows:
+        edge = {k: (row.get(k) or "").strip() for k in STEP}
+        if not all(edge[k] for k in REQUIRED):
+            raise ValueError("Each child and parent needs a stable ID and name.")
+        for role in ("child", "parent"):
+            key, name = edge[role + "_id"], edge[role + "_name"]
+            if names.setdefault(key, name) != name:
+                raise ValueError("Inconsistent names for one person ID within a tree.")
+            parents.setdefault(key, {})
+        links = parents[edge["child_id"]]
+        if edge["parent_id"] in links:
+            raise ValueError("Duplicate child-parent link. Combine its evidence in one row.")
+        links[edge["parent_id"]] = edge
+    return names, parents
+
+
+def _upward(parents, start):
+    if start not in parents:
+        raise ValueError("Starting ID missing from its tree.")
+    previous = {start: None}
+    queue = deque([start])
+    while queue:
+        for parent, edge in parents[queue.popleft()].items():
+            if parent not in previous:
+                previous[parent] = edge
+                queue.append(parent)
+    return previous
+
+
+def _path(previous, key):
+    steps = []
+    while previous[key]:
+        steps.append(previous[key])
+        key = steps[-1]["child_id"]
+    return steps[::-1]
+
+
+def compare(left_rows, left_id, right_rows, right_id, pairs=None):
+    """Use the same list twice for one tree. Distinct trees require an explicit crosswalk."""
+    left, lp = _tree(left_rows)
+    graph = {key: set(links) for key, links in lp.items()}
+    if pairs is None:
+        if left_rows is not right_rows:
+            raise ValueError("Supply reviewed ID pairs for separate trees.")
+        right, rp = left, lp
+        matches = {key: key for key in left}
+    else:
+        right, rp = _tree(right_rows)
+        matches = {}
+        mapped = {}
+        for pair in pairs:
+            a, b = pair.get("left_id"), pair.get("right_id")
+            if a not in left or b not in right:
+                raise ValueError("Crosswalk ID missing from its tree.")
+            if a in matches or b in mapped:
+                raise ValueError("Each crosswalk ID must appear only once per side.")
+            matches[a], mapped[b] = b, a
+        # Unmapped right-hand IDs live in a separate namespace, even for identical text.
+        for key in right:
+            mapped.setdefault(key, (key,))
+        for key, links in rp.items():
+            graph.setdefault(mapped[key], set()).update(mapped[p] for p in links)
+
+    # Trace each side independently. Use the combined graph only to exclude older matches.
+    lprev, rprev = _upward(lp, left_id), _upward(rp, right_id)
+    shared = {a for a, b in matches.items() if a in lprev and b in rprev}
+    older = set()
+    try:
+        for key in reversed(list(TopologicalSorter(graph).static_order())):
+            if key in shared or key in older:
+                older.update(graph[key])
+    except CycleError:
+        raise ValueError("Parent links or reviewed pairs create a cycle.") from None
+
+    results = []
+    for a in shared - older:
+        b = matches[a]
+        lpath, rpath = _path(lprev, a), _path(rprev, b)
+        results.append(dict(left_id=a, left_name=left[a], left_distance=len(lpath), left_path=lpath,
+                            right_id=b, right_name=right[b], right_distance=len(rpath), right_path=rpath))
+    return sorted(results, key=lambda r: (r["left_distance"] + r["right_distance"], r["left_id"]))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("relationships")
+    parser.add_argument("left_id")
+    parser.add_argument("right_id")
+    parser.add_argument("--other", help="Second local relationships CSV")
+    parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
+    args = parser.parse_args()
+    if bool(args.other) != bool(args.pairs):
+        parser.error("Use --other and --pairs together.")
+    try:
+        first = list(read_csv(local_path(args.relationships), REQUIRED))
+        second = list(read_csv(local_path(args.other), REQUIRED)) if args.other else first
+        pairs = read_csv(local_path(args.pairs), PAIR) if args.pairs else None
+        results = compare(first, args.left_id, second, args.right_id, pairs)
+    except (ValueError, OSError, csv.Error) as error:
+        parser.error(str(error))
+    sys.stdout.reconfigure(encoding="utf-8", newline="")
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(SUMMARY + ("side", "step") + STEP)
+    for result in results:
+        for side in ("left", "right"):
+            for i, edge in enumerate(result[side + "_path"] or [{}], 1):
+                writer.writerow([result[k] for k in SUMMARY] + [side, i if edge else 0]
+                                + [edge.get(k, "") for k in STEP])
+    if not results:
+        print("No shared ancestor found in the supplied records and links.", file=sys.stderr)

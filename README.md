@@ -2,6 +2,30 @@
 
 Prepare a private search queue from family testimony and cross-reference existing evidence. The planner uses Python 3.9+ and the standard library. The [agent instructions](AGENTS.md) describe how to follow a lead through a browser and evaluate the records. The [source catalog](sources.csv) lists collections, date ranges, access requirements and finding aids.
 
+## A prompt for comparing two families
+
+Open this checkout in a local coding assistant. Substitute the private folder and starting IDs in the prompt. Keep all case files outside the checkout. Use a fully offline assistant for confidential records.
+
+> Find the nearest shared ancestors of A1 in left.csv and B1 in right.csv under my private family-records folder. Use common.py and the identity matches I reviewed in pairs.csv. Keep the search offline. Show both paths, the generation counts, evidence IDs and the weakest link for each candidate. Distinguish what records say from assumptions. If the map is missing, suggest candidates to review without merging anyone. Give me the next record that would resolve each important uncertainty.
+
+If starting from family recollections, ask the assistant to organize them into the relationship format below, assign stable IDs, and use the planner before comparing. Matching names alone cannot establish shared ancestry.
+
+## Compare local trees
+
+The comparison needs four UTF-8 CSV columns, `child_id,child_name,parent_id,parent_name`. Repeat a person's ID and display name consistently across their rows. Keep variants in the evidence ledger. Include `verification_status` and `evidence_ids` to retain uncertainty on each link. Keep competing hypotheses in separate snapshots. The comparator follows every supplied edge, including tentative ones.
+
+For two separate files, prepare a small private `pairs.csv` with columns `left_id,right_id`. Include one row for each individual you can identify in both files. Check spouse, parents, dates, places and sources. Each ID may appear once per side. The comparator never joins on name or matching ID text across files. A header-only map means no shared identities have been supplied.
+
+```sh
+case_dir="$HOME/family-records"
+python3 common.py "$case_dir/left.csv" A1 B1 --other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"
+python3 common.py "$case_dir/left.csv" A1 A2
+```
+
+The second command compares two people in one tree. Both print private CSV to standard output. Avoid shared terminals or logs. The comparator retains all shared ancestors who have no closer shared descendant in the supplied graph, including both members of a couple. It shows one shortest path per side for each. The starting person counts as distance zero, so a direct ancestor can match. Equal names with different IDs remain distinct. Conflicting cycles stop the comparison. Missing records or an incomplete map can hide a closer connection.
+
+For a common ancestor at distances of at least two on both sides, cousin degree is the shorter distance minus one, and removals are the difference. A shared couple can explain a single relationship. Several different routes can coexist. Use the actual paths when interpreting these distances.
+
 ## Local setup
 
 Use an unsynced directory outside this checkout and any other Git working tree. On macOS or Linux, create it with owner-only permissions.
@@ -78,4 +102,6 @@ Configure the client to launch this command. Use absolute paths for the interpre
 - `find_evidence(query)` prioritizes an exact evidence ID. Otherwise it looks for every query word across the ledger fields. Evidence IDs must be unique regardless of case.
 - `find_relationships(query)` searches child and parent names, source, status and IDs. Use optional `child_id` and `parent_id` values to distinguish people with the same name. Add an optional `evidence_ids` column to link each claim to space-separated ledger IDs.
 
-Both tools ignore accents and case. Narrow the query if `truncated` is true. Each response contains up to 20 matches.
+These two text searches ignore accents and case. Narrow the query if `truncated` is true. Each response contains up to 20 matches.
+
+- `common_ancestors(left_id, right_id)` uses exact IDs. By default it compares two people in the startup relationships file. To use a second tree, append `--other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"` to the server command. The right ID then comes from the second file. Only the first tree's evidence ledger and text search are loaded for lookup. Evidence IDs on the second path refer to that family's own ledger. This tool can return full paths including living relatives. Share only results each participant has agreed to disclose.

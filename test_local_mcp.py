@@ -14,8 +14,9 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             links = Path(folder) / "links.csv"
             ledger = Path(folder) / "ledger.csv"
-            links.write_text("child_name,parent_name,parent_id,verification_status,evidence_ids\n"
-                             "Child,Éxample,P1,uncertain,R1\n", encoding="utf-8")
+            links.write_text("child_id,child_name,parent_name,parent_id,verification_status,evidence_ids\n"
+                             "C1,Child,Éxample,P1,uncertain,R1\n"
+                             "C2,Sibling,Éxample,P1,reported,R2\n", encoding="utf-8")
             ledger.write_text("id,person,url,observation,private\n"
                               "R1,Éxample,urn:test:1,Index,hidden\n"
                               "R2,Other,urn:test:2,Compare R1,hidden\n", encoding="utf-8")
@@ -31,3 +32,18 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.structuredContent["matches"][0]["verification_status"], "uncertain")
                 blank = await client.call_tool("find_evidence", {"query": " "})
                 self.assertTrue(blank.isError)
+                shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C2"})
+                hit, = shared.structuredContent["matches"]
+                self.assertEqual(hit["left_id"], "P1")
+                self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
+
+            other = Path(folder) / "other.csv"
+            other.write_text("child_id,child_name,parent_id,parent_name\nC1,Other,X,Example\n", encoding="utf-8")
+            pairs = Path(folder) / "pairs.csv"
+            pairs.write_text("left_id,right_id\nP1,X\n", encoding="utf-8")
+            params.args.extend(["--other", str(other), "--pairs", str(pairs)])
+            async with stdio_client(params) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+                shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C1"})
+                hit, = shared.structuredContent["matches"]
+                self.assertEqual((hit["left_id"], hit["right_id"]), ("P1", "X"))
