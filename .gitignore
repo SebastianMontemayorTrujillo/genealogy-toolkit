@@ -6,3 +6,7 @@
 !/sources.csv
 !/research.py
 !/test_research.py
+!/local_mcp.py
+!/test_local_mcp.py
+!/wikitree.py
+!/test_wikitree.py

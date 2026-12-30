@@ -12,7 +12,9 @@ Identify the link to test. Gather names as remembered, including compound given 
 
 Use `sources.csv` to select collections by event, jurisdiction, period and access. Verify the specific volume and index coverage. Birth, registration and baptism can occur in different places and years.
 
-For authorized lookups, use the Brave extension when available. Enter only the details needed for that search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
+Start with existing evidence. Use the optional offline MCP tools to find records by ID and compare parent links. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
+
+For authorized browser lookups, use the Brave extension when available. Follow provider limits on automation. FamilySearch historical record searches require manual use of its site. Enter only the details needed for a search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
 
 ## Evaluate each claim
 
