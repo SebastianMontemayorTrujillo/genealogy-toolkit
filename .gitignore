@@ -1,0 +1,8 @@
+# Deny by default. Review each new path before allowing it into the repository.
+*
+!/.gitignore
+!/AGENTS.md
+!/README.md
+!/sources.csv
+!/research.py
+!/test_research.py

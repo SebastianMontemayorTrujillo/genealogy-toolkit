@@ -1,0 +1,21 @@
+# Genealogy research workflow
+
+## Keep family records local
+
+Read the relationship and evidence CSV files and Markdown notes from a private local folder outside Git. Keep all case material there, including searches, record links, images and exports. Never copy it into commits, issues, shared logs or automated remote services. Use UTF-8 CSV for tables and Markdown for notes.
+
+## Start with one relationship
+
+Identify the link to test. Gather names as remembered, including compound given names, both surnames where customary, spelling variants and married forms. Note approximate event dates, places, relatives and any distinguishing occupation. Record who supplied each fact. Leave unknown fields blank and keep proposed identities separate from family testimony.
+
+## Find records
+
+Use `sources.csv` to select collections by event, jurisdiction, period and access. Verify the specific volume and index coverage. Birth, registration and baptism can occur in different places and years.
+
+For authorized lookups, use the Brave extension when available. Enter only the details needed for that search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
+
+## Evaluate each claim
+
+Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.
+
+Treat search suggestions and user trees as leads. Count an index and its original as one source. Compare independently created records for explicit kinship, age, place and chronology. Shared residence alone cannot establish parentage. Keep conflicting candidates separate. Update the local notes with the conclusion, remaining uncertainty and the next record most likely to resolve it.

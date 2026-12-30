@@ -1,0 +1,63 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import research
+
+
+class PlannerTest(unittest.TestCase):
+    def setUp(self):
+        private = tempfile.TemporaryDirectory()
+        self.addCleanup(private.cleanup)
+        self.base = Path(private.name)
+        self.people = self.base / "people.csv"
+        self.people.write_text(
+            "child_name,parent_name,parent_given_names,parent_first_surname\n"
+            "Example Child,Person One Ábc,Person One,Ábc\n"
+            "Example Child,Other Example,Other,Example\n", encoding="utf-8")
+        self.out = self.base / "queue.csv"
+
+    def test_both_directions_and_existing_evidence(self):
+        evidence = self.base / "ledger.csv"
+        evidence.write_text("id,person,relative,url\n"
+                            "A,Other Example,Person One Abc,https://example.org/\n"
+                            "B,Other Example,,https://example.org/b\n", encoding="utf-8")
+        self.assertEqual(research.run(self.people, self.out, evidence), 8)
+        with self.out.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        pairs = [r for r in rows if r["source"] == "border_mx"]
+        self.assertEqual([r["prior_leads"] for r in pairs], ["A", "A"])
+        a, b = [parse_qs(urlsplit(r["url"]).query) for r in pairs]
+        self.assertEqual(a, {"name": ["Person One_Ábc"], "spouse": ["Other_Example"]})
+        self.assertEqual(b["name"], a["spouse"])
+        self.assertEqual(b["spouse"], a["name"])
+        self.assertEqual(self.out.stat().st_mode & 0o077, 0)
+        with self.assertRaises(FileExistsError):
+            research.run(self.people, self.out)
+
+    def test_rejects_symlink_into_git_and_harness_paths(self):
+        repo = self.base / "tracked"
+        (repo / ".git").mkdir(parents=True)
+        (self.base / "alias").symlink_to(repo, target_is_directory=True)
+        for path in [self.base / "alias/queue.csv", research.ROOT / "queue.csv"]:
+            with self.assertRaises(ValueError):
+                research.run(self.people, path)
+            self.assertFalse(path.exists())
+
+    def test_rejects_incomplete_input_before_writing(self):
+        self.people.write_text("child_name,parent_name\nExample,Other\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            research.run(self.people, self.out)
+        self.assertFalse(self.out.exists())
+
+    def test_no_pair_inferred_for_one_parent(self):
+        lines = self.people.read_text(encoding="utf-8").splitlines()
+        self.people.write_text("\n".join(lines[:2]), encoding="utf-8")
+        self.assertEqual(research.run(self.people, self.out), 2)
+        self.assertNotIn("spouse=", self.out.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
