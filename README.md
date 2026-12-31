@@ -99,7 +99,7 @@ child_name,parent_name,parent_given_names,parent_first_surname,child_id,child_bi
 
 Use the same child ID for both parents. With no ID, the planner groups identical child names. Give namesakes separate IDs. Use separate groups to test competing hypotheses. The planner supports one or two parents per group.
 
-The planner tries each complete given name and the individual words, skipping common Spanish particles in the shorter versions. For births in Nuevo León or Coahuila, supply the state and country on both rows and set the parent roles to `father` and `mother`. It prepares sibling searches by both parents, a marriage search by the two first surnames, and civil birth searches within the indexed period. Supply identical `child_given_names` on both rows for additional searches without the child's surname. Check collection dates and local coverage before interpreting a miss.
+The planner tries each complete given name and the individual words, skipping common Spanish particles in the shorter versions. For births in Nuevo León, Coahuila or San Luis Potosí, supply the state and country on both rows and set the parent roles to `father` and `mother`. It prepares sibling searches by both parents, a marriage search by the two first surnames, and civil birth searches within the indexed period. Supply identical `child_given_names` on both rows for additional searches without the child's surname. Check collection dates and local coverage before interpreting a miss.
 
 The optional evidence ledger requires a unique ID, person and URL. Include the relative when known. Preserve the transcription and note which parts you could inspect.
 
@@ -162,7 +162,7 @@ This uses the public search form and its existing record links. The city can cha
 
 ## Local MCP server
 
-Use `local_mcp.py` with a trusted stdio client to search records you already have. The server reads both CSVs once at startup. Restart it after editing them. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
+Use `local_mcp.py` with a trusted stdio client to search records you already have. The server reads the supplied files once at startup. Restart it after editing them. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
 
 Use absolute paths in a trusted stdio client. From the checkout the equivalent launch command is
 
@@ -170,6 +170,15 @@ Use absolute paths in a trusted stdio client. From the checkout the equivalent l
 "$PWD/.venv/bin/python" -B "$PWD/local_mcp.py" "$case_dir/links.csv" "$case_dir/evidence.csv"
 ```
 
+To resume work across sessions, add `--journal "$case_dir/journal.csv"` to that command. Keep a private UTF-8 CSV in chronological order. Use the following header.
+
+```csv
+date,topic,person_id,evidence_ids,finding,next_step
+```
+
+Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable person ID, space-separated ledger IDs, the conclusion and the next record to check. Use a CSV writer to quote commas. All fields are required. The server checks dates and evidence IDs on startup. It exposes only the six fields above.
+
+- `resume_research(query="", history=False, offset=0)` is available with a journal. It shows the last row for each person and topic, newest first. Search this view by keyword or set `history=True` to include superseded findings.
 - `find_evidence(query, offset=0)` prioritizes an exact evidence ID, including an alias for a grouped document.
 - `get_evidence(ids)` resolves 1–20 IDs, groups pages of the same indexed document and reports missing IDs.
 - `find_relationships(query, offset=0)` searches people, IDs, relationship status and sources.

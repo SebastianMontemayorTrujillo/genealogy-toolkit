@@ -1,5 +1,6 @@
-"""Search a private snapshot of two genealogy CSV files over MCP stdio."""
+"""Search a private snapshot of genealogy CSV files over MCP stdio."""
 import argparse
+from datetime import date
 
 from mcp.server import MCPServer
 
@@ -12,6 +13,7 @@ RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "au
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
 LINK_FIELDS = ("child_id", "child_name", "parent_id", "parent_name", "parent_role", "source",
                "verification_status", "candidate_status", "evidence_ids")
+JOURNAL_FIELDS = ("date", "topic", "person_id", "evidence_ids", "finding", "next_step")
 
 
 def searchable(rows, columns):
@@ -22,15 +24,32 @@ def searchable(rows, columns):
     return entries
 
 
-def search(entries, query, offset=0):
+def search(entries, query, offset=0, *, allow_empty=False):
     wanted = tokens(query)
-    if not wanted or offset < 0:
+    if (not wanted and not (allow_empty and not query.strip())) or offset < 0:
         raise ValueError("Enter a name, keyword or ID and a nonnegative offset.")
     matches = [entry for entry, words in entries if wanted <= words]
     return {"matches": matches[offset:offset + 20], "truncated": len(matches) > offset + 20}
 
 
-def serve(relationships, ledger, other=None, pairs=None):
+def journal_entries(path, by_id):
+    rows = list(read_csv(local_path(path), JOURNAL_FIELDS))
+    last = date.min
+    for row in rows:
+        day = date.fromisoformat(row["date"])
+        if day.isoformat() != row["date"] or day < last:
+            raise ValueError("Keep journal dates in ascending YYYY-MM-DD order.")
+        if any(key.casefold() not in by_id for key in row["evidence_ids"].split()):
+            raise ValueError("Unknown journal evidence ID.")
+        last = day
+    entries = searchable(reversed(rows), JOURNAL_FIELDS)
+    latest = {}
+    for row, words in entries:
+        latest.setdefault((row["person_id"], row["topic"].casefold()), (row, words))
+    return entries, list(latest.values())
+
+
+def serve(relationships, ledger, other=None, pairs=None, journal=None):
     if bool(other) != bool(pairs):
         raise ValueError("Use --other and --pairs together.")
     links = list(read_csv(local_path(relationships), ("child_name", "parent_name")))
@@ -46,6 +65,14 @@ def serve(relationships, ledger, other=None, pairs=None):
     tool = read_only_tools(server, online=False)
 
     tool(birth_window)
+
+    if journal:
+        all_notes, latest = journal_entries(journal, by_id)
+
+        @tool
+        def resume_research(query: str = "", history: bool = False, offset: int = 0) -> dict[str, object]:
+            """Read the latest finding per person and topic. Set history for earlier notes, newest first."""
+            return search(all_notes if history else latest, query, offset, allow_empty=True)
 
     @tool
     def find_evidence(query: str, offset: int = 0) -> dict[str, object]:
@@ -107,7 +134,8 @@ if __name__ == "__main__":
     parser.add_argument("ledger")
     parser.add_argument("--other", help="Second local relationships CSV")
     parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
+    parser.add_argument("--journal", help="Local research journal CSV in chronological order")
     args = parser.parse_args()
     if bool(args.other) != bool(args.pairs):
         parser.error("Use --other and --pairs together.")
-    serve(args.relationships, args.ledger, args.other, args.pairs)
+    serve(args.relationships, args.ledger, args.other, args.pairs, args.journal)

@@ -14,7 +14,9 @@ from urllib.parse import urlencode
 ROOT = Path(__file__).resolve().parent
 FIELDS = ("subject", "related_person", "goal", "source", "url", "search_terms", "prior_leads")
 REGIONS = {frozenset(("nuevo", "leon")): "nl", frozenset(("coahuila",)): "coah",
-           frozenset(("coahuila", "de", "zaragoza")): "coah"}
+           frozenset(("coahuila", "de", "zaragoza")): "coah",
+           frozenset(("san", "luis", "potosi")): "slp"}
+CIVIL_BIRTH_YEARS = {"nl": (1859, 1947), "coah": (1861, 1930), "slp": (1860, 1948)}
 
 
 def local_path(value):
@@ -136,7 +138,7 @@ def plan(links, evidence, sources):
             if len(years) > 1:
                 raise ValueError("Check the conflicting birth year for this child.")
             year = next(iter(years), "")
-            first, last = (1859, 1947) if region == "nl" else (1861, 1930)
+            first, last = CIVIL_BIRTH_YEARS[region]
             if not year or (year.isdecimal() and first <= int(year) <= last):
                 collections.append(f"civil_{region}_birth")
             if not year or (year.isdecimal() and int(year) >= first):

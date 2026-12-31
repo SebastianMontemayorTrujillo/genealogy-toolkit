@@ -14,13 +14,15 @@ Identify the link to test. Gather names as remembered, including compound given 
 
 Use `sources.csv` to select collections by event, jurisdiction, period and access. Verify the specific volume and index coverage. Birth, registration and baptism can occur in different places and years.
 
-Start with existing evidence. Query the local MCP server with `find_sources`, `find_relationships` and `find_evidence`. Use `get_evidence` for a group of IDs and `trace_ancestry` for all routes to a named ancestor. The server reads a snapshot, so restart it after local edits. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
+Start with existing evidence. If a [private journal](README.md#local-mcp-server) is configured, run `resume_research` first. Read its cited evidence and check the outstanding question before repeating a search. Query the local MCP server with `find_sources`, `find_relationships` and `find_evidence`. Use `get_evidence` for a group of IDs and `trace_ancestry` for all routes to a named ancestor. The server reads a snapshot, so restart it after local edits. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
 
 For authorized browser lookups, use the Brave extension when available. Follow provider limits on automation. FamilySearch historical record searches require manual use of its site. Enter only the details needed for a search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
 
 For Monterrey historical references, use `search_monterrey` and `read_monterrey_record` or `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
 
-For Nuevo León and Coahuila civil and parish searches, enter known parent roles and the child's given names explicitly. Check the couple's other children and burial entries for reused names. Compare the original pages, village, ages and witnesses before identifying a child with an adult. Never infer a surname or role from row order.
+For Nuevo León, Coahuila and San Luis Potosí civil and parish searches, enter known parent roles and the child's given names explicitly. Check the couple's other children and burial entries for reused names. Compare the original pages, village, ages and witnesses before identifying a child with an adult. Never infer a surname or role from row order.
+
+When an index gives a digital film number and image, use the catalog to match the film. Verify the town heading, volume, date and folio because a viewer may count from the start of an item. Look for the marriage investigation in the weeks or months before the ceremony. A previous spouse or a sibling reporting a death can distinguish people sharing a name. Check the original handwriting even when the text search returns no matches.
 
 Search a person as the subject and as a spouse, child, parent and informant. Try each given name, the first surname alone and both surnames in their original order. Check the previous and next image when an act crosses a page. Use `birth_window` with event dates and completed ages, then look outside the overlap for age errors or delayed registration. For newspapers, use `find_uanl_issues` to select editions by date and inspect the relevant pages separately.
 
@@ -33,6 +35,8 @@ Use `search_banrep` for public historical phrases in Colombian newspapers. Inspe
 Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.
 
 Treat search suggestions and user trees as leads. Count an index and its original as one source. Compare independently created records for explicit kinship, age, place and chronology. Shared residence alone cannot establish parentage. Keep conflicting candidates separate. Update the local notes with the conclusion, remaining uncertainty and the next record most likely to resolve it.
+
+Append each new finding or excluded match to the private journal if present. Cite the ledger, record the scope of an unsuccessful search and leave a specific next step. Preserve earlier rows and distinguish the research date from the event date.
 
 Maintain a private [archive index](README.md#keep-an-archive-index). Check each grouped ID against its ledger and keep all page references together. Retain only citations when the provider restricts copying. Verify that every claimed link can be traced to evidence or an explicit family statement.
 

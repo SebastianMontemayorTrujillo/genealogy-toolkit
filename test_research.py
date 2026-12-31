@@ -127,6 +127,14 @@ class PlannerTest(unittest.TestCase):
         rows[1]["child_birth_year"] = "1951"
         self.assertNotIn("civil_coah_birth", {r[3] for r in research.plan(rows, {}, sources)})
 
+        for year in (1859, 1860, 1948, 1949):
+            for r, state in zip(rows, ("San Luis Potosí", "San Luis Potosi")):
+                r.update(child_birth_year=str(year), child_birth_state=state)
+            keys = {job[3] for job in research.plan(rows, {}, sources)}
+            self.assertIn("parish_slp", keys)
+            self.assertEqual("civil_slp_birth" in keys, 1860 <= year <= 1948)
+            self.assertEqual("civil_slp_marriage" in keys, year >= 1860)
+
     def test_conflicting_countries_and_evidence_aliases_fail_before_write(self):
         rows = [dict(child_name="C", parent_name=country, child_birth_country=country)
                 for country in ["Colombia", "México"]]

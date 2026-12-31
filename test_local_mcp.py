@@ -5,6 +5,18 @@ from pathlib import Path
 
 
 class LocalServerTest(unittest.IsolatedAsyncioTestCase):
+    def test_journal_rejects_missing_citations_and_unordered_dates(self):
+        from local_mcp import journal_entries
+
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Path(folder) / "journal.csv"
+            for day, key in [("2019-01-01", "R1"), ("2020-02-31", "R1"), ("2020-02-01", "R2")]:
+                journal.write_text("date,topic,person_id,evidence_ids,finding,next_step\n"
+                                   "2020-01-01,Wedding,C1,R1,Index,Read book\n"
+                                   f"{day},Wedding,C1,{key},Entry,Check names\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    journal_entries(journal, {"r1": {}})
+
     def test_paged_search_filters_fields_before_matching(self):
         from local_mcp import search, searchable
 
@@ -35,6 +47,7 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                                            args=[str(script), str(links), str(ledger)])
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
+                self.assertNotIn("resume_research", {t.name for t in (await client.list_tools()).tools})
                 result = await client.call_tool("find_evidence", {"query": "r1"})
                 self.assertEqual(result.structured_content["matches"], [
                     {"id": "R1", "person": "Éxample", "url": "urn:test:1", "observation": "Index"}])
@@ -60,9 +73,22 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             other.write_text("child_id,child_name,parent_id,parent_name\nC1,Other,X,Example\n", encoding="utf-8")
             pairs = Path(folder) / "pairs.csv"
             pairs.write_text("left_id,right_id\nP1,X\n", encoding="utf-8")
-            params.args.extend(["--other", str(other), "--pairs", str(pairs)])
+            journal = Path(folder) / "journal.csv"
+            journal.write_text("date,topic,person_id,evidence_ids,finding,next_step,private\n"
+                               "2020-01-01,Birth,C1,R1,Index,Check original,hidden\n"
+                               "2020-01-01,Birth,C2,R2,Two entries,Check date,hidden\n"
+                               "2020-01-02,birth,C1,R3,Éxample,Check witnesses,hidden\n", encoding="utf-8")
+            params.args.extend(["--other", str(other), "--pairs", str(pairs), "--journal", str(journal)])
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
+                result = await client.call_tool("resume_research", {})
+                notes = result.structured_content["matches"]
+                self.assertEqual([r["evidence_ids"] for r in notes], ["R3", "R2"])
+                self.assertNotIn("private", notes[0])
+                result = await client.call_tool("resume_research", {"query": "C1", "history": True})
+                self.assertEqual([r["evidence_ids"] for r in result.structured_content["matches"]], ["R3", "R1"])
+                result = await client.call_tool("resume_research", {"query": "Index"})
+                self.assertEqual(result.structured_content["matches"], [])
                 result = await client.call_tool("find_evidence", {"query": "r3"})
                 hit, = result.structured_content["matches"]
                 self.assertEqual((hit["id"], hit["alternate_urls"]), ("R1", "urn:test:3"))
