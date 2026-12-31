@@ -67,6 +67,24 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 full_text_link(phrases, dgs)
 
+    def test_record_link_keeps_relative_roles_and_encodes_names(self):
+        from urllib.parse import parse_qs, urlsplit
+        from research import record_link
+
+        link = record_link(" Ábc ", "Person One", spouse_surname="Río & Mar", spouse_given="O'Neil",
+                           film="001234567", exact_surnames=True)
+        parts = urlsplit(link["url"])
+        self.assertEqual((parts.scheme, parts.netloc, parts.path),
+                         ("https", "www.familysearch.org", "/en/search/record/results"))
+        self.assertEqual(parse_qs(parts.query), {
+            "q.surname": ["Ábc"], "q.givenName": ["Person One"], "q.surname.exact": ["on"],
+            "q.spouseSurname": ["Río & Mar"], "q.spouseGivenName": ["O'Neil"],
+            "q.spouseSurname.exact": ["on"], "q.filmNumber": ["1234567"]})
+        for kwargs in ({}, {"given": " "}, {"film": "123"}, {"surname": "Example", "film": "0"},
+                       {"surname": "Example", "film": "1&x"}):
+            with self.assertRaises(ValueError):
+                record_link(**kwargs)
+
     async def test_private_snapshot_over_stdio(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -86,6 +104,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
                 self.assertNotIn("resume_research", {t.name for t in (await client.list_tools()).tools})
+                result = await client.call_tool("record_link", {"mother_surname": "One", "father_given": "Two"})
+                self.assertEqual(result.structured_content["url"],
+                                 "https://www.familysearch.org/en/search/record/results?"
+                                 "q.fatherGivenName=Two&q.motherSurname=One")
                 result = await client.call_tool("full_text_link", {"phrases": ["Pine Hill", "Lake"]})
                 self.assertEqual(result.structured_content["url"],
                                  "https://www.familysearch.org/en/search/full-text/results?"
@@ -129,6 +151,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(film.structured_content["candidates"][0]["image"], 9)
                 pages = await client.call_tool("get_evidence", dict(ids, individual=True))
                 self.assertEqual([r["id"] for r in pages.structured_content["matches"]], ["R1", "R2"])
+                references.write_text(header + "R2,Other,urn:test:2,R1,,hidden\n", encoding="utf-8")
+                film = await client.call_tool("locate_film", {"evidence_id": "R1"})
+                self.assertEqual(film.structured_content["id"], "R2")
+                self.assertEqual([p["image"] for p in film.structured_content["candidates"]], [9])
                 references.write_text(header + "R1,Example,urn:test:1,R1 R9,,hidden\n", encoding="utf-8")
                 self.assertTrue((await client.call_tool("get_evidence", ids)).is_error)
                 references.write_text(header, encoding="utf-8")

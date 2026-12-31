@@ -66,11 +66,15 @@ def given_variants(name):
                 seen.add(key)
 
 
+def evidence_keys(row):
+    return dict.fromkeys(k.casefold() for k in (row["id"], *row.get("evidence_ids", "").split()))
+
+
 def evidence_index(records):
     by_id = {}
     for record in records:
-        for key in (record["id"], *record.get("evidence_ids", "").split()):
-            if by_id.setdefault(key.casefold(), record) is not record:
+        for key in evidence_keys(record):
+            if by_id.setdefault(key, record) is not record:
                 raise ValueError("Duplicate evidence ID.")
     return by_id
 
@@ -98,6 +102,36 @@ def film_images(record, *pages):
             for film, image in dict.fromkeys(film_references(record, *pages)) if image]
 
 
+def _dgs(film):
+    if not re.fullmatch("[0-9]{1,9}", film) or not int(film):
+        raise ValueError("Use the numeric DGS without a prefix.")
+    return str(int(film))
+
+
+def record_link(surname: str = "", given: str = "", spouse_surname: str = "", spouse_given: str = "",
+                father_surname: str = "", father_given: str = "", mother_surname: str = "",
+                mother_given: str = "", film: str = "", exact_surnames: bool = False) -> dict[str, str]:
+    """Build an offline FamilySearch record search. Supply only parents to look for siblings.
+
+    Film is an optional DGS. Opening the link sends the names to FamilySearch.
+    """
+    names = {"surname": surname, "givenName": given, "spouseSurname": spouse_surname,
+             "spouseGivenName": spouse_given, "fatherSurname": father_surname,
+             "fatherGivenName": father_given, "motherSurname": mother_surname,
+             "motherGivenName": mother_given}
+    params = {}
+    for key, name in names.items():
+        if name.strip():
+            params["q." + key] = name.strip()
+            if exact_surnames and key.lower().endswith("surname"):
+                params["q." + key + ".exact"] = "on"
+    if not params:
+        raise ValueError("Supply at least one name.")
+    if film:
+        params["q.filmNumber"] = _dgs(film)
+    return {"url": "https://www.familysearch.org/en/search/record/results?" + urlencode(params, quote_via=quote)}
+
+
 def full_text_link(phrases: list[str], film: str = "") -> dict[str, str]:
     """Build an offline FamilySearch link requiring every phrase on the same image. Optional film is a DGS.
 
@@ -107,9 +141,7 @@ def full_text_link(phrases: list[str], film: str = "") -> dict[str, str]:
         raise ValueError("Supply nonblank phrases without quotes or wildcards.")
     params = {}
     if film:
-        if not re.fullmatch("[0-9]{1,9}", film) or not int(film):
-            raise ValueError("Use the numeric DGS without a prefix.")
-        params["q.groupName"] = str(int(film))
+        params["q.groupName"] = _dgs(film)
     params["q.text"] = " ".join(f'+"{p.strip()}"' for p in phrases)
     return {"url": "https://www.familysearch.org/en/search/full-text/results?" + urlencode(params, quote_via=quote)}
 
@@ -167,11 +199,18 @@ def plan(links, evidence, sources):
         roles = {p.get("parent_role", "").casefold(): p for p in family}
         states = [REGIONS.get(frozenset(tokens(p.get("child_birth_state", "")))) for p in family]
         region = states[0]
-        if (roles.keys() == {"father", "mother"} and len(countries) == 2
-                and countries[0] == {"mexico"} and region and states[1] == region):
+        both = roles.keys() == {"father", "mother"}
+        if both:
             params = {role: search_name(roles[role]) for role in ("father", "mother")}
             parents = " | ".join(roles[role]["parent_name"] for role in params)
             terms = " ".join(f'"{name.replace("_", " ")}"' for name in params.values())
+            link = record_link(father_given=roles["father"]["parent_given_names"],
+                               father_surname=roles["father"]["parent_first_surname"],
+                               mother_given=roles["mother"]["parent_given_names"],
+                               mother_surname=roles["mother"]["parent_first_surname"])
+            yield task(child, parents, "Find siblings by both parents", "fs_records",
+                       link["url"], terms, parents_only=True)
+        if both and len(countries) == 2 and countries[0] == {"mexico"} and region and states[1] == region:
             collections = ["parish_" + region]
             years = {p["child_birth_year"] for p in family if p.get("child_birth_year")}
             if len(years) > 1:

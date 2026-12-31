@@ -28,6 +28,8 @@ Use `full_text_link` with separate required phrases to look for two people toget
 
 Look for the marriage investigation in the weeks or months before the ceremony. A previous spouse or a sibling reporting a death can distinguish people sharing a name. Check the original handwriting even when the text search returns no matches.
 
+Use `record_link` to prepare an indexed search offline. Try a parent-only search with `father_given`, `father_surname`, `mother_given` and `mother_surname`, omitting unknown fields. Set `film` to the DGS when you know the register. Check the active session and the displayed fields before recording a negative result. If the site asks for another surname, refine the search and log the interrupted attempt separately. For dispensations, confirm the file number and both spouses. Several petitions can share a date and place.
+
 When a date or surname seems absent from a register, bracket the event by dated entries on the film. Look at the following line for split names and dates. Inspect the witnesses and sponsors, then check them in independent wills or land transfers. Keep the literal index reading in the notes so the page can be found again. Distinguish permission to marry from a wedding entry.
 
 Search a person as the subject and as a spouse, child, parent and informant. Try each given name, the first surname alone and both surnames in their original order. Check the previous and next image when an act crosses a page. Use `birth_window` with event dates and completed ages, then look outside the overlap for age errors or delayed registration. For newspapers, use `find_uanl_issues` to select editions by date and inspect the relevant pages separately.

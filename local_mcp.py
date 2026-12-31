@@ -11,8 +11,8 @@ from mcp_tools import read_only_tools
 
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
 from pedigree import render_kinship
-from research import (ROOT, birth_window, evidence_index, film_images, film_references,
-                      full_text_link, local_path, read_csv, tokens)
+from research import (ROOT, birth_window, evidence_index, evidence_keys, film_images, film_references,
+                      full_text_link, local_path, read_csv, record_link, tokens)
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
@@ -75,8 +75,8 @@ def load_case(relationships, ledger, other, pairs, journal, references=None):
         # Keep spelling variants and film numbers searchable even in a condensed citation.
         terms = {row["id"].casefold(): words for row, words in records}
         for row, words in groups:
-            for key in (row["id"], *row["evidence_ids"].split()):
-                words.update(terms[key.casefold()])
+            for key in evidence_keys(row):
+                words.update(terms[key])
         records = groups + [(row, words) for row, words in records if row["id"].casefold() not in covered]
     by_id = individual | covered
     return SimpleNamespace(links=links, second=second, reviewed=reviewed, individual=individual,
@@ -123,6 +123,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None, reference
     tool = read_only_tools(server, online=False)
 
     tool(birth_window)
+    tool(record_link)
     tool(full_text_link)
 
     if journal:
@@ -148,7 +149,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None, reference
         record = case.by_id.get(evidence_id.strip().casefold())
         if record is None:
             raise ValueError("Unknown evidence ID.")
-        pages = [case.individual[key.casefold()] for key in record.get("evidence_ids", "").split()]
+        pages = [case.individual[key] for key in evidence_keys(record)]
         result = {"id": record["id"], "candidates": film_images(record, *pages)}
         films = dict.fromkeys(film for film, _ in film_references(record, *pages))
         if films:

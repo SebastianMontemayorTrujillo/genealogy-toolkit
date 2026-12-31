@@ -121,6 +121,8 @@ Use the same child ID for both parents. With no ID, the planner groups identical
 
 The planner tries each complete given name and the individual words, skipping common Spanish particles in the shorter versions. For births in Nuevo León, Coahuila or San Luis Potosí, supply the state and country on both rows and set the parent roles to `father` and `mother`. It prepares sibling searches by both parents, a marriage search by the two first surnames, and civil birth searches within the indexed period. Supply identical `child_given_names` on both rows for additional searches without the child's surname. Check collection dates and local coverage before interpreting a miss.
 
+For any country, two explicit roles (`father` and `mother`) also produce a FamilySearch record search using the parents alone. This can find siblings whose entries omit the child's surname. The queue stays offline. Open individual links only when you are ready to share those search terms with the provider.
+
 The optional evidence ledger requires a unique ID, person and URL. Include the relative when known. Preserve the transcription and note which parts you could inspect.
 
 ```csv
@@ -205,6 +207,7 @@ Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable 
 - `locate_film(evidence_id)` builds FamilySearch links offline. It recognizes `001234567_00012` in a locator or link and `DGS 1234567, image 12` or `DGS 1234567, imagen 12` in the locator. The `candidates` list uses a one-based image number and a zero-based link. A locator such as `DGS 1234567, item 2, image 12` supplies only the film because the item may have its own numbering.
   When a film is found, `searches` includes links to its catalog, record index and full-text search. Only the film number goes into those links. Confirm coverage in the catalog and compare the original town, date, folio and handwriting. An empty search can mean a volume has no index.
 - `full_text_link(phrases, film="")` makes a private link with every phrase required. For example, `full_text_link(["Pine Hill", "Lake"], "001234567")` searches for `+"Pine Hill" +"Lake"` on one film. Omit the DGS to search across collections. The tool works offline. Opening the link sends the supplied terms to FamilySearch and can put them in browser history. Two phrases can occur in separate entries on one image. Inspect the original before connecting people.
+- `record_link` prepares a FamilySearch historical record search offline. Supply `given` and `surname` for the subject or prefix either field with `spouse_`, `father_` or `mother_`. For example, `record_link(father_surname="Example", mother_surname="Sample", film="001234567")` looks for their children on one DGS. Omit `film` for all indexed collections. Set `exact_surnames=True` to narrow a crowded result. Opening a link sends its contents to FamilySearch and may save the search in browser history.
 - `get_evidence(ids, individual=False)` resolves 1–20 IDs, groups reviewed pages and reports missing IDs. With `--references`, set `individual=True` to read the individual entries.
 - `find_relationships(query, offset=0)` searches people, IDs, relationship status and sources.
 - `find_sources(query, offset=0)` searches the included collection catalog.

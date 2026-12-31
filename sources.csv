@@ -1,5 +1,6 @@
 key,resource,record_type,coverage,access,url,notes
 catalog,FamilySearch Catalog,catalog,Global,public_catalog,https://www.familysearch.org/en/search/catalog,"Check the office or parish, record type and volume dates before searching by name."
+fs_records,FamilySearch Historical Records,record_index,Global,account_may_be_required,https://www.familysearch.org/en/search/record/results,"Check the signed-in session and the film coverage. Compare indexed relatives with the handwriting."
 uanl,Hemeroteca Digital UANL,newspaper_catalog,Mexico and other collections,public_catalog,https://hemerotecadigital.uanl.mx/items/browse,Use publication dates to locate issues. Verify the actual page before citing a person.
 inegi,INEGI Catálogo Único,geography,Mexico,public_api,https://www.inegi.org.mx/servicios/catalogoUnico.html,Look up current municipality codes and verify historical boundaries separately.
 census_mx,FamilySearch Mexico National Census,census,Mexico 1930,account_may_be_required,https://www.familysearch.org/en/search/collection/1307314,"Check the household on the original sheet. Compare ages, relationships and places of birth."

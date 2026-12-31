@@ -90,7 +90,13 @@ class PlannerTest(unittest.TestCase):
                           encoding="utf-8")
         research.run(self.people, self.out, ledger)
         with self.out.open(encoding="utf-8", newline="") as stream:
-            parish = [r for r in csv.DictReader(stream) if r["source"] == "parish_nl"]
+            rows = list(csv.DictReader(stream))
+        parish = [r for r in rows if r["source"] == "parish_nl"]
+        fs, = [r for r in rows if r["source"] == "fs_records"]
+        self.assertEqual(fs["prior_leads"], "P")
+        self.assertEqual(parse_qs(urlsplit(fs["url"]).query), {
+            "q.fatherGivenName": ["Other"], "q.fatherSurname": ["Example"],
+            "q.motherGivenName": ["Person One"], "q.motherSurname": ["Ábc"]})
         self.assertEqual([r["prior_leads"] for r in parish], ["P", ""])
         queries = [parse_qs(urlsplit(r["url"]).query) for r in parish]
         parents = {"father": ["Other_Example"], "mother": ["Person One_Ábc"]}
@@ -101,7 +107,7 @@ class PlannerTest(unittest.TestCase):
             rows = [dict(r, child_birth_country="Mexico", child_birth_state="Nuevo León")
                     for r in csv.DictReader(stream)]
         sources = {"catalog": "x", "border_mx": "y", "parish_nl": "z"}
-        self.assertFalse(any(r[3] == "parish_nl" for r in research.plan(rows, {}, sources)))
+        self.assertFalse(any(r[3] in {"parish_nl", "fs_records"} for r in research.plan(rows, {}, sources)))
         rows[0].update(parent_role="father")
         rows[1].update(parent_role="mother", child_birth_state="Another state")
         self.assertFalse(any(r[3] == "parish_nl" for r in research.plan(rows, {}, sources)))
