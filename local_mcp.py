@@ -7,7 +7,7 @@ from mcp.server import MCPServer
 from mcp_tools import read_only_tools
 
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
-from research import ROOT, birth_window, evidence_index, local_path, read_csv, tokens
+from research import ROOT, birth_window, evidence_index, film_images, local_path, read_csv, tokens
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
@@ -81,6 +81,14 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         if record is not None and offset >= 0:
             return {"matches": [record] if offset == 0 else [], "truncated": False}
         return search(records, query, offset)
+
+    @tool
+    def locate_film(evidence_id: str) -> dict[str, object]:
+        """Suggest FamilySearch images from an evidence ID. Verify each volume and page manually."""
+        record = by_id.get(evidence_id.strip().casefold())
+        if record is None:
+            raise ValueError("Unknown evidence ID.")
+        return {"id": record["id"], "candidates": film_images(record)}
 
     @tool
     def get_evidence(ids: list[str]) -> dict[str, object]:

@@ -75,6 +75,15 @@ def evidence_index(records):
     return by_id
 
 
+def film_images(record):
+    """Build candidate FamilySearch links from explicit film_image references, offline."""
+    text = " ".join(record.get(key, "") for key in ("locator", "url", "alternate_urls"))
+    pairs = re.findall(r"(?<![0-9])([0-9]{9})_([0-9]{5})(?![0-9])", text)
+    return [{"film": film, "image": int(image),
+             "url": f"https://www.familysearch.org/search/film/{film}?i={int(image) - 1}"}
+            for film, image in dict.fromkeys(pairs) if int(film) and int(image)]
+
+
 def birth_window(event_ages: dict[str, int]) -> dict[str, object]:
     """Intersect ages in completed years on YYYY-MM-DD event dates. Assume exact ages."""
     if not event_ages:
