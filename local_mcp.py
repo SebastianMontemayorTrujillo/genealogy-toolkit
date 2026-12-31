@@ -57,6 +57,9 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     second = list(read_csv(local_path(other), REQUIRED)) if other else links
     reviewed = list(read_csv(local_path(pairs), PAIR)) if pairs else None
     records = searchable(read_csv(local_path(ledger), ("id", "person", "url")), RECORD_FIELDS)
+    for row, words in records:
+        for film, _ in film_references(row):
+            words.update(("dgs", film, film.lstrip("0")))
     by_id = evidence_index(row for row, _ in records)
     families = searchable(links, LINK_FIELDS)
     sources = searchable(read_csv(ROOT / "sources.csv", ("key", "resource", "url")),
@@ -77,7 +80,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
 
     @tool
     def find_evidence(query: str, offset: int = 0) -> dict[str, object]:
-        """Look up an exact evidence ID or match all keywords in up to 20 records."""
+        """Look up an exact evidence ID or match all keywords, including DGS numbers with or without leading zeros."""
         record = by_id.get(query.strip().casefold())
         if record is not None and offset >= 0:
             return {"matches": [record] if offset == 0 else [], "truncated": False}

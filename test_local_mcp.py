@@ -132,6 +132,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 partial = await client.call_tool("locate_film", {"evidence_id": "R2"})
                 self.assertEqual(partial.structured_content["candidates"], [])
                 self.assertEqual(partial.structured_content["searches"][0]["film"], "001234567")
+                for query, expected in (("DGS 1 marriages", ["R1"]), ("DGS 001234567", ["R2"]),
+                                        ("dgs 1234567 births", ["R2"]), ("DGS 1234567 marriages", [])):
+                    result = await client.call_tool("find_evidence", {"query": query})
+                    self.assertEqual([r["id"] for r in result.structured_content["matches"]], expected, query)
                 self.assertNotIn("private", hit)
                 result = await client.call_tool("find_evidence", {"query": "archive marriages"})
                 self.assertEqual(result.structured_content["matches"], [hit])
