@@ -8,6 +8,14 @@ import research
 
 
 class PlannerTest(unittest.TestCase):
+    def test_age_intersection(self):
+        self.assertEqual(research.birth_window({"2004-12-31": 4, "2006-02-01": 5}),
+                         {"conflict": False, "earliest": "2000-02-02", "latest": "2000-12-31"})
+        self.assertTrue(research.birth_window({"2001-01-01": 6, "2002-01-01": 2})["conflict"])
+        for bad in ({}, {"2000-01-01": -1}, {"20000101": 2}, {"1900-02-29": 0}):
+            with self.assertRaises(ValueError):
+                research.birth_window(bad)
+
     def setUp(self):
         private = tempfile.TemporaryDirectory()
         self.addCleanup(private.cleanup)
@@ -24,7 +32,7 @@ class PlannerTest(unittest.TestCase):
         evidence.write_text("id,person,relative,url\n"
                             "A,Other Example,Person One Abc,https://example.org/\n"
                             "B,Other Example,,https://example.org/b\n", encoding="utf-8")
-        self.assertEqual(research.run(self.people, self.out, evidence), 8)
+        self.assertEqual(research.run(self.people, self.out, evidence), 10)
         with self.out.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream))
         pairs = [r for r in rows if r["source"] == "border_mx"]
@@ -49,7 +57,7 @@ class PlannerTest(unittest.TestCase):
             self.assertFalse(urlsplit(task["url"]).query)
             self.assertIn("Example", task["search_terms"])
 
-    def test_rejects_symlink_into_git_and_harness_paths(self):
+    def test_rejects_symlink_into_git_and_toolkit_paths(self):
         repo = self.base / "tracked"
         (repo / ".git").mkdir(parents=True)
         (self.base / "alias").symlink_to(repo, target_is_directory=True)
@@ -67,7 +75,7 @@ class PlannerTest(unittest.TestCase):
     def test_no_pair_inferred_for_one_parent(self):
         lines = self.people.read_text(encoding="utf-8").splitlines()
         self.people.write_text("\n".join(lines[:2]), encoding="utf-8")
-        self.assertEqual(research.run(self.people, self.out), 2)
+        self.assertEqual(research.run(self.people, self.out), 4)
         self.assertNotIn("spouse=", self.out.read_text(encoding="utf-8"))
 
     def test_parish_search_omits_child_surname_and_uses_declared_roles(self):
@@ -77,10 +85,14 @@ class PlannerTest(unittest.TestCase):
             "Eva Example,Person One Ábc,Person One,Ábc,México,Nuevo León,mother,Eva\n"
             "Eva Example,Other Example,Other,Example,Mexico,Nuevo Leon,father,Eva\n",
             encoding="utf-8")
-        research.run(self.people, self.out)
+        ledger = self.base / "evidence.csv"
+        ledger.write_text("id,person,relative,url\nP,Sibling,Person One Ábc Other Example,urn:p\n",
+                          encoding="utf-8")
+        research.run(self.people, self.out, ledger)
         with self.out.open(encoding="utf-8", newline="") as stream:
-            queries = [parse_qs(urlsplit(r["url"]).query) for r in csv.DictReader(stream)
-                       if r["source"] == "parish_nl"]
+            parish = [r for r in csv.DictReader(stream) if r["source"] == "parish_nl"]
+        self.assertEqual([r["prior_leads"] for r in parish], ["P", ""])
+        queries = [parse_qs(urlsplit(r["url"]).query) for r in parish]
         parents = {"father": ["Other_Example"], "mother": ["Person One_Ábc"]}
         self.assertEqual(queries, [parents, dict(parents, name=["Eva"])])
 
@@ -93,6 +105,40 @@ class PlannerTest(unittest.TestCase):
         rows[0].update(parent_role="father")
         rows[1].update(parent_role="mother", child_birth_state="Another state")
         self.assertFalse(any(r[3] == "parish_nl" for r in research.plan(rows, {}, sources)))
+
+    def test_compound_names_and_collection_limits(self):
+        self.assertEqual(list(research.given_variants("María de la Luz")),
+                         ["María de la Luz", "María", "Luz"])
+        self.assertEqual(list(research.given_variants("Jean-Paul Jean")),
+                         ["Jean-Paul Jean", "Jean", "Paul"])
+        with self.people.open(encoding="utf-8") as stream:
+            rows = [dict(r, child_birth_country="México", child_birth_state="Coahuila",
+                         child_given_names="Eva Luz", child_birth_year="1928",
+                         parent_role=role) for role, r in zip(("mother", "father"), csv.DictReader(stream))]
+        sources = {r["key"]: r["url"] for r in research.read_csv(research.ROOT / "sources.csv", ("key", "url"))}
+        jobs = list(research.plan(rows, {}, sources))
+        self.assertEqual([parse_qs(urlsplit(r[4]).query).get("name") for r in jobs
+                          if r[3] == "civil_coah_birth"], [None, ["Eva Luz"], ["Eva"], ["Luz"]])
+        marriage, = [r for r in jobs if r[3] == "civil_coah_marriage"]
+        self.assertEqual(parse_qs(urlsplit(marriage[4]).query), {"name": ["_Example"], "spouse": ["_Ábc"]})
+        rows[0]["child_birth_year"] = "1951"
+        with self.assertRaisesRegex(ValueError, "year"):
+            list(research.plan(rows, {}, sources))
+        rows[1]["child_birth_year"] = "1951"
+        self.assertNotIn("civil_coah_birth", {r[3] for r in research.plan(rows, {}, sources)})
+
+    def test_conflicting_countries_and_evidence_aliases_fail_before_write(self):
+        rows = [dict(child_name="C", parent_name=country, child_birth_country=country)
+                for country in ["Colombia", "México"]]
+        for ordered in [rows, rows[::-1]]:
+            with self.assertRaisesRegex(ValueError, "country"):
+                list(research.plan(ordered, {}, {}))
+        ledger = self.base / "evidence.csv"
+        ledger.write_text("id,person,url,evidence_ids\nA,One,urn:a,A B\nb,Two,urn:b,b\n",
+                          encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate evidence"):
+            research.run(self.people, self.out, ledger)
+        self.assertFalse(self.out.exists())
 
 
 if __name__ == "__main__":

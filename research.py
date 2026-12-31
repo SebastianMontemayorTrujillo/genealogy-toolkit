@@ -4,19 +4,32 @@ import csv
 import os
 import re
 import unicodedata
+from calendar import monthrange
 from collections import defaultdict
+from datetime import date, timedelta
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = ("subject", "related_person", "goal", "source", "url", "search_terms", "prior_leads")
+REGIONS = {frozenset(("nuevo", "leon")): "nl", frozenset(("coahuila",)): "coah",
+           frozenset(("coahuila", "de", "zaragoza")): "coah"}
 
 
 def local_path(value):
-    path = Path(value).expanduser().resolve()
-    if ROOT in path.parents or any((p / ".git").exists() for p in path.parents):
-        raise ValueError("Keep family files outside the harness and all Git working trees.")
+    path = Path(value).expanduser()
+    if path.is_symlink() and not path.exists():
+        raise ValueError("Do not use a dangling symbolic link.")
+    path = path.resolve()
+    if path.is_relative_to(ROOT) or any((p / ".git").exists() for p in (path, *path.parents)):
+        raise ValueError("Keep family files outside the toolkit and all Git working trees.")
     return path
+
+
+def private_file(path, *, binary=False):
+    return open(local_path(path), "xb" if binary else "x", encoding=None if binary else "utf-8",
+                newline=None if binary else "", opener=lambda name, flags: os.open(name, flags, 0o600))
 
 
 def read_csv(path, required):
@@ -36,6 +49,50 @@ def tokens(text):
     return set(re.findall(r"[^\W_]+", "".join(c for c in folded if not unicodedata.combining(c))))
 
 
+def given_variants(name):
+    """Keep the supplied name first, then try one distinctive word at a time."""
+    if not name:
+        return
+    yield name
+    seen = {"de", "del", "la", "las", "el", "los", "y", "e"}
+    words = re.findall(r"[^\W\d_]+", name)
+    if len(words) > 1:
+        for word in words:
+            key = word.casefold()
+            if key not in seen:
+                yield word
+                seen.add(key)
+
+
+def evidence_index(records):
+    by_id = {}
+    for record in records:
+        for key in (record["id"], *record.get("evidence_ids", "").split()):
+            if by_id.setdefault(key.casefold(), record) is not record:
+                raise ValueError("Duplicate evidence ID.")
+    return by_id
+
+
+def birth_window(event_ages: dict[str, int]) -> dict[str, object]:
+    """Intersect ages in completed years on YYYY-MM-DD event dates. Assume exact ages."""
+    if not event_ages:
+        raise ValueError("Supply at least one dated age.")
+    first, last = date.min, date.max
+    for stamp, age in event_ages.items():
+        event = date.fromisoformat(stamp)
+        if event.isoformat() != stamp or not 0 <= age <= 130 or event.year - age <= 1:
+            raise ValueError("Use YYYY-MM-DD event dates and ages in years from 0 to 130.")
+
+        def anniversary(year):
+            return date(year, event.month, min(event.day, monthrange(year, event.month)[1]))
+
+        first = max(first, anniversary(event.year - age - 1) + timedelta(days=1))
+        last = min(last, anniversary(event.year - age))
+    if first > last:
+        return {"conflict": True, "earliest": None, "latest": None}
+    return {"conflict": False, "earliest": first.isoformat(), "latest": last.isoformat()}
+
+
 def plan(links, evidence, sources):
     families = defaultdict(list)
     for row in links:
@@ -44,10 +101,14 @@ def plan(links, evidence, sources):
     def search_name(person):
         return person["parent_given_names"] + "_" + person["parent_first_surname"]
 
-    def task(subject, other, goal, source, url, terms):
-        wanted = tokens(subject + " " + other)
-        hits = [key for key, words in evidence.items() if wanted and wanted <= words]
-        return (subject, other, goal, source, url, terms, " ".join(hits))
+    @cache
+    def prior(query):
+        wanted = tokens(query)
+        return " ".join(key for key, words in evidence.items() if wanted and wanted <= words)
+
+    def task(subject, other, goal, source, url, terms, *, parents_only=False):
+        query = other if parents_only else subject + " " + other
+        return (subject, other, goal, source, url, terms, prior(query))
 
     for family in families.values():
         child = family[0]["child_name"]
@@ -55,31 +116,55 @@ def plan(links, evidence, sources):
             raise ValueError("Use a distinct child_id for each research group of one or two parents.")
         if len(family) == 2 and family[0]["parent_name"] == family[1]["parent_name"]:
             raise ValueError("Duplicate parent in one research group.")
-        details = " ".join(family[0].get(k, "") for k in
-                           ("child_birth_year", "child_birth_state", "child_birth_country")).strip()
-        colombia = family[0].get("child_birth_country", "").casefold() == "colombia"
+        details = " ".join(filter(None, (family[0].get("child_birth_" + k, "")
+                                         for k in ("year", "municipality", "state", "country"))))
+        countries = [tokens(p["child_birth_country"]) for p in family if p.get("child_birth_country")]
+        if len(countries) == 2 and countries[0] != countries[1]:
+            raise ValueError("Check the conflicting birth country for this child.")
+        colombia = {"colombia"} in countries
         catalog = "parish_co" if colombia else "catalog"
         roles = {p.get("parent_role", "").casefold(): p for p in family}
-        if roles.keys() == {"father", "mother"} and all(
-                tokens(p.get("child_birth_country", "")) == {"mexico"} and
-                tokens(p.get("child_birth_state", "")) == {"nuevo", "leon"} for p in family):
+        states = [REGIONS.get(frozenset(tokens(p.get("child_birth_state", "")))) for p in family]
+        region = states[0]
+        if (roles.keys() == {"father", "mother"} and len(countries) == 2
+                and countries[0] == {"mexico"} and region and states[1] == region):
             params = {role: search_name(roles[role]) for role in ("father", "mother")}
             parents = " | ".join(roles[role]["parent_name"] for role in params)
             terms = " ".join(f'"{name.replace("_", " ")}"' for name in params.values())
-            base = sources["parish_nl"] + "?"
-            yield task(child, parents, "Find siblings by both parents", "parish_nl",
-                       base + urlencode(params), terms)
+            collections = ["parish_" + region]
+            years = {p["child_birth_year"] for p in family if p.get("child_birth_year")}
+            if len(years) > 1:
+                raise ValueError("Check the conflicting birth year for this child.")
+            year = next(iter(years), "")
+            first, last = (1859, 1947) if region == "nl" else (1861, 1930)
+            if not year or (year.isdecimal() and first <= int(year) <= last):
+                collections.append(f"civil_{region}_birth")
+            if not year or (year.isdecimal() and int(year) >= first):
+                marriage = f"civil_{region}_marriage"
+                left, right = (roles[r]["parent_first_surname"] for r in params)
+                pair = urlencode({"name": "_" + left, "spouse": "_" + right})
+                yield task(child, parents, "Check both surnames in the marriage index", marriage,
+                           sources[marriage] + "?" + pair, f'"{left}" "{right}" {details}'.strip(),
+                           parents_only=True)
             given = family[0].get("child_given_names", "")
-            if given and given == family[1].get("child_given_names"):
-                yield task(child, parents, "Search without child surname", "parish_nl",
-                           base + urlencode(dict(params, name=given)), f'"{given}" {terms}')
+            for key in collections:
+                base = sources[key] + "?"
+                yield task(child, parents, "Find siblings by both parents", key,
+                           base + urlencode(params), terms, parents_only=True)
+                if given == family[1].get("child_given_names"):
+                    for variant in given_variants(given):
+                        yield task(child, parents, "Search without child surname", key,
+                                   base + urlencode(dict(params, name=variant)), f'"{variant}" {terms}')
         for p in family:
             name = p["parent_name"]
             yield task(child, name, "Check original entry for parent", catalog,
                        sources[catalog], f'"{child}" "{name}" {details}'.strip())
             single = {"name": search_name(p)}
-            yield task(name, "", "Compare namesakes", "general",
-                       "https://www.ancestry.com/search?" + urlencode(single), f'"{name}"')
+            for variant in given_variants(p["parent_given_names"]):
+                short = variant + "_" + p["parent_first_surname"]
+                label = name if short == single["name"] else short.replace("_", " ")
+                yield task(name, "", "Compare namesakes", "general",
+                           "https://www.ancestry.com/search?" + urlencode({"name": short}), f'"{label}"')
             if len(family) == 2:
                 other = family[1] if p is family[0] else family[0]
                 pair = urlencode(dict(single, spouse=search_name(other)))
@@ -99,14 +184,11 @@ def run(relationships, output, ledger=None):
         raise ValueError("No relationships to search.")
     evidence = {}
     if ledger:
-        for r in read_csv(local_path(ledger), ("id", "person", "url")):
-            if r["id"] in evidence:
-                raise ValueError("Duplicate evidence ID.")
-            evidence[r["id"]] = tokens(r["person"] + " " + r.get("relative", ""))
+        records = list(read_csv(local_path(ledger), ("id", "person", "url")))
+        evidence_index(records)
+        evidence = {r["id"]: tokens(r["person"] + " " + r.get("relative", "")) for r in records}
     jobs = list(dict.fromkeys(plan(links, evidence, sources)))
-    dest = local_path(output)
-    with open(dest, "x", newline="", encoding="utf-8",
-              opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+    with private_file(output) as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(FIELDS)
         writer.writerows(jobs)

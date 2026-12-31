@@ -2,22 +2,20 @@
 import argparse
 import csv
 import json
-import os
 import re
 from urllib.parse import quote, urlencode
-from urllib.request import urlopen
 
-from research import local_path
+from public_http import read_public
+from research import local_path, private_file
 
 PROFILE = re.compile(r"\w[\w.'’-]*-[1-9][0-9]*")
 BASE = "https://www.wikitree.com/wiki/"
 
 
 def fetch(child, generations):
-    query = urlencode(dict(appId="GenealogyHarness", action="getPeople", keys=child,
+    query = urlencode(dict(appId="GenealogyToolkit", action="getPeople", keys=child,
                            fields="Id,Name,Father,Mother", ancestors=generations))
-    with urlopen("https://api.wikitree.com/api.php?" + query, timeout=20) as response:
-        data = json.load(response)
+    data = json.loads(read_public("https://api.wikitree.com/api.php?" + query))
     if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
         raise ValueError("Unexpected WikiTree response.")
     people = data[0].get("people")
@@ -53,19 +51,22 @@ def paths(people, child, ancestor, depth):
     return list(walk(root, set()))
 
 
-def run(child, ancestor, output, generations=5):
-    dest = local_path(output)
-    if dest.exists():
-        raise FileExistsError("Use a new output filename.")
+def find_paths(child, ancestor, generations=5):
     if not (PROFILE.fullmatch(child) and PROFILE.fullmatch(ancestor)) or child == ancestor:
         raise ValueError("Use two distinct WikiTree IDs in Surname-Number format.")
     if not 1 <= generations <= 8:
         raise ValueError("Choose 1 to 8 generations.")
-    routes = paths(fetch(child, generations), child, ancestor, generations)
+    return paths(fetch(child, generations), child, ancestor, generations)
+
+
+def run(child, ancestor, output, generations=5):
+    dest = local_path(output)
+    if dest.exists():
+        raise FileExistsError("Use a new output filename.")
+    routes = find_paths(child, ancestor, generations)
     if not routes:
         return 0
-    with open(dest, "x", encoding="utf-8", newline="",
-              opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+    with private_file(dest) as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(("path", "generation", "child_id", "parent_role", "parent_id",
                          "child_url", "parent_url"))

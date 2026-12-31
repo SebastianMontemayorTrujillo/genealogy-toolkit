@@ -1,6 +1,6 @@
 import unittest
 
-from common import compare
+from common import compare, trace_ancestry
 
 
 def edge(a, b, **extra):
@@ -8,6 +8,21 @@ def edge(a, b, **extra):
 
 
 class CommonTest(unittest.TestCase):
+    def test_lineage_preserves_all_routes_without_unrelated_links(self):
+        rows = [edge("a", "b", evidence_ids="R1", secret="hidden"), edge("a", "c"),
+                edge("b", "z"), edge("c", "z"), edge("z", "older"), edge("c", "other")]
+        count, steps = trace_ancestry(rows, "a", "z")
+        self.assertEqual(count, 2)
+        self.assertEqual([(r["child_id"], r["parent_id"]) for r in steps],
+                         [("a", "b"), ("a", "c"), ("b", "z"), ("c", "z")])
+        self.assertEqual(steps[0]["evidence_ids"], "R1")
+        self.assertNotIn("secret", steps[0])
+        self.assertEqual(trace_ancestry(rows, "b", "c"), (0, []))
+        self.assertEqual(trace_ancestry(rows, "a", "a"), (1, []))
+        for tree, target in [(rows, "missing"), (rows + [edge("z", "a")], "z")]:
+            with self.assertRaises(ValueError):
+                trace_ancestry(tree, "a", target)
+
     def test_shared_couple_and_shortcut_to_an_older_ancestor(self):
         tree = [edge("a", "c"), edge("a", "d"), edge("b", "c"), edge("b", "d"),
                 edge("c", "e"), edge("d", "x"), edge("x", "e"), edge("d", "e")]

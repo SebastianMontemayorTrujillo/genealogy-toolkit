@@ -20,16 +20,17 @@ class WikiTreeTest(unittest.TestCase):
                   "3": {"Name": "Synthetic-3", "Father": 4},
                   "4": {"Name": "Synthétic-4"}}
         payload = json.dumps([{"status": "", "people": people}]).encode()
-        mock = patch("wikitree.urlopen", return_value=io.BytesIO(payload))
+        mock = patch("public_http.urlopen", return_value=io.BytesIO(payload))
         self.request = mock.start()
         self.addCleanup(mock.stop)
 
     def test_two_paths_no_cycle_and_no_target_in_request(self):
         self.assertEqual(wikitree.run("Synthetic-1", "Synthétic-4", self.out), 2)
         self.request.assert_called_once()
-        query = parse_qs(urlsplit(self.request.call_args.args[0]).query)
+        query = parse_qs(urlsplit(self.request.call_args.args[0].full_url).query)
         self.assertEqual(query["keys"], ["Synthetic-1"])
         self.assertEqual(query["action"], ["getPeople"])
+        self.assertEqual(query["appId"], ["GenealogyToolkit"])
         with self.out.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream))
         self.assertEqual([(r["path"], r["parent_role"]) for r in rows],
@@ -46,3 +47,10 @@ class WikiTreeTest(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(wikitree.run("Synthetic-1", "Synthétic-4", self.out, 1), 0)
         self.assertFalse(self.out.exists())
+
+    def test_lookup_returns_paths_without_a_file_and_checks_response_size(self):
+        self.assertEqual(len(wikitree.find_paths("Synthetic-1", "Synthétic-4")), 2)
+        self.assertFalse(self.out.exists())
+        self.request.return_value = io.BytesIO(b" " * 8_000_001)
+        with self.assertRaisesRegex(ValueError, "large"):
+            wikitree.find_paths("Synthetic-1", "Synthétic-4")

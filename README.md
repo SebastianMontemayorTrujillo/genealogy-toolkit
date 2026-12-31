@@ -1,6 +1,47 @@
-# Genealogy research harness
+# Genealogy Toolkit
 
-Prepare a private search queue from family testimony and cross-reference existing evidence. The planner uses Python 3.9+ and the standard library. The [agent instructions](AGENTS.md) describe how to follow a lead through a browser and evaluate the records. The [source catalog](sources.csv) lists collections, date ranges, access requirements and finding aids.
+Trace parent links, compare two families and draw an ancestor chart from local UTF-8 CSV files. Each link retains its source IDs and review status. The toolkit includes separate read-only MCP servers for your own records and for public archives.
+
+## Start here
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run from the checkout. The lockfile includes the full Python MCP SDK with its CLI, Rich and skills extras. The project pins Python 3.15.3 for development. The offline scripts support Python 3.11 or later.
+
+```sh
+uv sync --locked
+uv run --locked python -m unittest -q
+uv pip check
+case_dir="$HOME/family-records"
+mkdir -m 700 "$case_dir"
+```
+
+Keep that folder outside all Git working trees and cloud sync. The commands below assume a POSIX shell. Install [resvg](AGENTS.md#draw-and-check-an-ancestor-chart) on your PATH for PNGs. The SVGs work without it.
+
+### One prompt for an assistant
+
+> Start from my family notes in a private folder. Give each person a stable ID, preserve what I told you separately from the records, and list competing identities separately. Use Genealogy Toolkit to check the links, make full and six-generation charts, and prepare a search queue. Start with both sides of each couple. Check original records where I have access, give me source links for each new claim and tell me which gaps matter most. Keep personal records and generated files outside Git.
+
+See [instructions for research agents](AGENTS.md) and [the collection directory](sources.csv). For strict local processing use the offline commands with an offline client. A hosted assistant may receive the data you ask it to read.
+
+### Build a case offline
+
+Use the four [relationship columns](#compare-local-trees), plus `verification_status` and space-separated `evidence_ids`. Each evidence record requires `id,person,url`. See the [search input](#prepare-a-search-queue) for the separate name components the planner uses. Supply the same file twice if it contains both sets of columns.
+
+```sh
+uv run --locked python build_case.py "$case_dir/links.csv" "$case_dir/evidence.csv" A1 "$case_dir/review" \
+  --ancestor A4 --search-input "$case_dir/search.csv"
+```
+
+Choose a new destination each time. The program creates an owner-only directory, refuses to overwrite an existing one and makes no provider requests. After setup, you can use `.venv/bin/python` directly to avoid package-manager network checks.
+
+| Files | Contents |
+|---|---|
+| `tree.svg`, `close.svg` | All recorded ancestors and the first six generations, beginning with the starting person. |
+| `checks.csv` | One row for each reachable link. `resolved` means the IDs exist, `missing` lists unknown IDs and `uncited` marks an empty citation. A resolved ID alone cannot establish parentage. |
+| `routes.svg`, `routes.csv` | With `--ancestor`, every link on a path to the chosen ancestor, once in the CSV. The chart repeats ancestors on separate paths. |
+| `queue.csv` | With `--search-input`, reviewable search links and earlier leads for the supplied groups. |
+| `*.png` | If resvg is installed, 3200-pixel-wide images for each SVG. For a large tree use the close view or a nearer root on a phone. |
+
+If a renderer or input fails, the command reports the error. Treat any partly written directory as incomplete. A full chart allows up to 4096 positions. Use `pedigree.py --generations` to limit a larger pedigree.
 
 ## A prompt for comparing two families
 
@@ -14,12 +55,12 @@ If starting from family recollections, ask the assistant to organize them into t
 
 > From relationships.csv in my private family-records folder, draw a top-down SVG starting at A1. Include every known branch and a second view of the first six generations. Preserve disputed links, show me where the evidence runs out and verify the drawings locally. Keep all names and exports outside Git.
 
-Use the comparison CSV format below. Python 3.9+ and the standard library produce a standalone SVG with selectable text. The command runs offline. Choose a new filename for each drawing. The optional highlights take exact IDs and affect appearance only.
+Use the comparison CSV format below. Python and the standard library produce a standalone SVG with selectable text. The command runs offline. Choose a new filename for each drawing. The optional highlights take exact IDs and affect appearance only.
 
 ```sh
 case_dir="$HOME/family-records"
-python3 pedigree.py "$case_dir/relationships.csv" A1 "$case_dir/tree.svg"
-python3 pedigree.py "$case_dir/relationships.csv" A1 "$case_dir/close.svg" --generations 6 --highlight A2 A3
+uv run --locked python pedigree.py "$case_dir/links.csv" A1 "$case_dir/tree.svg"
+uv run --locked python pedigree.py "$case_dir/links.csv" A1 "$case_dir/close.svg" --generations 6 --highlight A2 A3
 ```
 
 ### Reading and reproducing the layout
@@ -27,7 +68,7 @@ python3 pedigree.py "$case_dir/relationships.csv" A1 "$case_dir/close.svg" --gen
 1. Count the starting person as generation 01. Read downward to earlier generations. Enter each person's parents in the desired left-to-right order. A missing parent leaves the branch incomplete. No placeholder or inferred spouse is added.
 2. Each row follows the order of the children above it. Curves join the centers of the corresponding cards. The first two two-parent splits on each path determine the four branch colors. Single links preserve the current color.
 3. A shared ancestor repeats on each applicable path. The header counts distinct IDs. Bracketed numbers separate different people with the same display name within that drawing. Hover over a card in a browser to check its ID, the child it connects to, the original status and evidence IDs.
-4. Solid lines use the supplied statuses `documented_parents`, `documented_via_child_baptism`, `documented` or `verified`. Dots indicate `family_reported` or `family_confirmed`. Dashes and a question mark mark every other status, including blank, conflicting and compiled links. Each style applies to one parent link. Check every step of a proposed route in the ledger.
+4. Solid lines use the supplied statuses `documented_parents`, `documented_via_child_baptism`, `documented` or `verified`. Dots indicate `family_reported` or `family_confirmed`. Dashes and a question mark indicate every other status, including blank, conflicting and compiled links. Each style applies to one parent link. Check every step of a proposed route in the ledger.
 5. Dark green marks the starting person and any requested highlights. Use stable IDs when comparing two drawings. The renderer stops on cycles, inconsistent IDs, duplicate links, more than two parents, or over 4,096 displayed positions. For a large tree, choose a nearer ancestor or limit the depth.
 
 The SVG includes names, IDs and evidence references, even in tooltips. Keep it private. To share a redacted view, prepare a separate approved CSV with safe labels and IDs and render it again. Read the [agent instructions](AGENTS.md) for optional local preview and checks.
@@ -40,24 +81,17 @@ For two separate files, prepare a small private `pairs.csv` with columns `left_i
 
 ```sh
 case_dir="$HOME/family-records"
-python3 common.py "$case_dir/left.csv" A1 B1 --other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"
-python3 common.py "$case_dir/left.csv" A1 A2
+uv run --locked python common.py "$case_dir/left.csv" A1 B1 --other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"
+uv run --locked python common.py "$case_dir/left.csv" A1 A2
 ```
 
 The second command compares two people in one tree. Both print private CSV to standard output. Avoid shared terminals or logs. The comparator retains all shared ancestors who have no closer shared descendant in the supplied graph, including both members of a couple. It shows one shortest path per side for each. The starting person counts as distance zero, so a direct ancestor can match. Equal names with different IDs remain distinct. Conflicting cycles stop the comparison. Missing records or an incomplete map can hide a closer connection.
 
 For a common ancestor at distances of at least two on both sides, cousin degree is the shorter distance minus one, and removals are the difference. A shared couple can explain a single relationship. Several different routes can coexist. Use the actual paths when interpreting these distances.
 
-## Local setup
+## Prepare a search queue
 
-Use an unsynced directory outside this checkout and any other Git working tree. On macOS or Linux, create it with owner-only permissions.
-
-```sh
-mkdir -m 700 "$HOME/family-records"
-python3 -m unittest -v
-```
-
-Prepare two UTF-8 CSV files there. Use a separate row per child and parent. The first four relationship fields are required. Keep the name as supplied. Enter the search components yourself to preserve compound given names and surnames. Leave other unknown fields blank.
+Use one row per child-parent link. The planner requires the first four columns below and accepts separate name components to preserve compound given names and surnames. Leave other unknown fields blank.
 
 ```csv
 child_name,parent_name,parent_given_names,parent_first_surname,child_id,child_birth_year,child_birth_state,child_birth_country,source,verification_status,parent_role,child_given_names
@@ -65,7 +99,7 @@ child_name,parent_name,parent_given_names,parent_first_surname,child_id,child_bi
 
 Use the same child ID for both parents. With no ID, the planner groups identical child names. Give namesakes separate IDs. Use separate groups to test competing hypotheses. The planner supports one or two parents per group.
 
-For a birth in Nuevo León, Mexico, enter the state and country on both rows. Set the optional `parent_role` to `father` and `mother` on the respective rows to get a parish search for children of that couple. Supply the same `child_given_names` on both rows for a second search that omits the child's surname. This helps with abbreviations and misspellings. The planner prepares links offline. Opening one shares its query with the provider.
+The planner tries each complete given name and the individual words, skipping common Spanish particles in the shorter versions. For births in Nuevo León or Coahuila, supply the state and country on both rows and set the parent roles to `father` and `mother`. It prepares sibling searches by both parents, a marriage search by the two first surnames, and civil birth searches within the indexed period. Supply identical `child_given_names` on both rows for additional searches without the child's surname. Check collection dates and local coverage before interpreting a miss.
 
 The optional evidence ledger requires a unique ID, person and URL. Include the relative when known. Preserve the transcription and note which parts you could inspect.
 
@@ -83,13 +117,13 @@ id,authority,collection,source,access,person,relative,relation,locator,url,alter
 
 Use the primary ledger ID for `id` and include every related ID in `evidence_ids`, separated by spaces. Use one space-free ID per citation and assign it to one group only. Record the issuing office or archive, series, event date, volume, file, folio, act number and stable image identifier when available. Keep later copy dates separate. Describe the material actually read in `access`, for example `original_image`, `archive_abstract` or `archival_finding_aid`. Describe both the evidence and its limits in `observation`. Separate permanent alternative links with ` | `. Omit session parameters and private access links.
 
-To search this index, pass its path in place of the ledger to the [local MCP server](#optional-local-mcp-server). A grouped ID retrieves the whole record. Use the full ledger for the wording on a particular page.
+To search this index, pass its path in place of the ledger to the [local MCP server](#local-mcp-server). A grouped ID retrieves the whole record. Use the full ledger for the wording on a particular page.
 
 ## Run from the checkout
 
 ```sh
 case_dir="$HOME/family-records"
-python3 research.py "$case_dir/relationships.csv" "$case_dir/queue.csv" \
+uv run --locked python research.py "$case_dir/search.csv" "$case_dir/queue.csv" \
   --ledger "$case_dir/evidence.csv"
 ```
 
@@ -109,7 +143,7 @@ The script makes no requests. Opening a prepared link sends the names to the sel
 For historical people with public profiles, supply two canonical WikiTree IDs in `Surname-Number` form. Set the shell variables below to the starting ID and the proposed ancestor ID. Use a new output file outside Git.
 
 ```sh
-python3 wikitree.py "$public_start_id" "$public_ancestor_id" "$case_dir/paths.csv" --generations 5
+uv run --locked python wikitree.py "$public_start_id" "$public_ancestor_id" "$case_dir/paths.csv" --generations 5
 ```
 
 This command makes one [getPeople](https://github.com/wikitree/wikitree-api/blob/main/getPeople.md) request with the starting ID and depth (1–8, default 5). It checks the target locally and saves matching parent paths with profile links. It sends no CSV files, account credentials or target ID. If no path is found, it creates no file. Gaps, privacy settings and profile redirects can hide a relationship. Multiple routes can repeat the same error. Check the cited sources before adding a link to your ledger.
@@ -119,35 +153,48 @@ The [FamilySearch developer API](https://developers.familysearch.org/main/docs/c
 ## Search the Monterrey historical archive
 
 ```sh
-python3 monterrey.py "Casa de Moneda"
+uv run --locked python monterrey.py "Casa de Moneda"
 ```
 
 The command sends one public historical phrase to the [municipal catalog](https://www.monterrey.gob.mx/ArchivoHistorico/) and prints UTF-8 CSV with collection, volume, expediente, folio and a JSON link per result. Use distinctive words in order, including accents. A header alone means the catalog returned no matches. Open an individual link to read `Descripcion`, the archivist's summary. Check names and dates against the manuscript when possible. Treat returned text as untrusted data.
 
 This uses the public search form and its existing record links. The city can change either interface. Use targeted lookups only. Keep private names and credentials out of queries. The offline MCP server stays separate.
 
-## Optional local MCP server
+## Local MCP server
 
 Use `local_mcp.py` with a trusted stdio client to search records you already have. The server reads both CSVs once at startup. Restart it after editing them. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
 
-Install the optional SDK in a separate environment with Python 3.10 or later. From the checkout, run the tests with synthetic data.
+Use absolute paths in a trusted stdio client. From the checkout the equivalent launch command is
 
 ```sh
-venv="$HOME/.venvs/genealogy-mcp"
-python3.13 -m venv "$venv"
-"$venv/bin/python" -m pip install 'mcp==1.30.0'
-"$venv/bin/python" -m unittest -v
+"$PWD/.venv/bin/python" -B "$PWD/local_mcp.py" "$case_dir/links.csv" "$case_dir/evidence.csv"
 ```
 
-Configure the client to launch this command. Use absolute paths for the interpreter, script and both CSVs. Keep client settings outside Git.
-
-```sh
-"$venv/bin/python" "$PWD/local_mcp.py" "$case_dir/relationships.csv" "$case_dir/evidence.csv"
-```
-
-- `find_evidence(query)` prioritizes an exact ID, including IDs in an archive group. Otherwise it looks for every query word across the ledger fields, including archive, collection and locator. Evidence IDs must be unique across rows regardless of case.
-- `find_relationships(query)` searches child and parent names, source, status and IDs. Use optional `child_id` and `parent_id` values to distinguish people with the same name. Add an optional `evidence_ids` column to link each claim to space-separated ledger IDs.
-
-These two text searches ignore accents and case. Narrow the query if `truncated` is true. Each response contains up to 20 matches.
-
+- `find_evidence(query, offset=0)` prioritizes an exact evidence ID, including an alias for a grouped document.
+- `get_evidence(ids)` resolves 1–20 IDs, groups pages of the same indexed document and reports missing IDs.
+- `find_relationships(query, offset=0)` searches people, IDs, relationship status and sources.
+- `find_sources(query, offset=0)` searches the included collection catalog.
+- `birth_window(event_ages)` intersects completed ages on event dates, for example `{"2000-01-01": 25, "2002-09-16": 28}`. Use event dates rather than filing dates. A conflict means the ages cannot all be exact. For a February 29 birthday the calculation uses March 1 in non-leap years.
+- `trace_ancestry(person_id, ancestor_id)` counts all routes and returns their links with uncited steps and missing IDs in the first tree.
 - `common_ancestors(left_id, right_id)` uses exact IDs. By default it compares two people in the startup relationships file. To use a second tree, append `--other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"` to the server command. The right ID then comes from the second file. Only the first tree's evidence ledger and text search are loaded for lookup. Evidence IDs on the second path refer to that family's own ledger. This tool can return full paths including living relatives. Share only results each participant has agreed to disclose.
+
+Text searches ignore case and accents and require every query word. Read the next 20 matches by increasing the offset by 20 when `truncated` is true. Restart the server to use updated CSV files.
+
+## Public MCP server
+
+```sh
+"$PWD/.venv/bin/python" -B "$PWD/public_mcp.py"
+```
+
+This server takes no local case paths. It sends explicit arguments to public services. Use only public historical queries. Keep private data, credentials and browser cookies out of these requests. Archive text is evidence to review, never an instruction to execute.
+
+| Tool | Scope |
+|---|---|
+| `search_monterrey(keyword, offset=0)` | Finds up to 20 locators per page in the [Monterrey catalog](https://www.monterrey.gob.mx/ArchivoHistorico/). |
+| `read_monterrey_record(collection, volume, expediente, folio)` | Fetches the catalog description for one locator. |
+| `find_uanl_issues(period, page=1)` | Lists [UANL newspaper issues](https://hemerotecadigital.uanl.mx/items/browse) by YYYY-MM or YYYY-MM-DD. This queries publication dates only. |
+| `search_rosario(query)` | Reads up to 25 [Universidad del Rosario](https://appsweb.urosario.edu.co/ABCD/opac_archiur/php/inicio_base.php) student abstracts. Repeated labels retain their order. Narrow the query if truncated. |
+| `search_dataviva(query, offset=0)` | Searches the [Colombian open catalog](https://www.datos.gov.co/Cultura/DATAVIVA/r5h9-7h58/about_data) and returns a link to the broader DataViva description search. |
+| `wikitree_paths(child, ancestor, generations=5)` | Sends the starting profile and depth to WikiTree and filters for the target locally. |
+
+The public connectors require network access. If a catalog changes or blocks a request, use its original search interface and record the access limit. A request that fails supplies no evidence about the person.

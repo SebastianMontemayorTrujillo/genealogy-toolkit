@@ -52,6 +52,28 @@ def _path(previous, key):
     return steps[::-1]
 
 
+def ancestor_order(graph):
+    try:
+        return list(TopologicalSorter(graph).static_order())
+    except CycleError:
+        raise ValueError("Parent links or reviewed pairs create a cycle.") from None
+
+
+def trace_ancestry(rows, person_id, ancestor_id):
+    """Count all paths and return each link on them once, in child-first order."""
+    names, parents = _tree(rows)
+    if ancestor_id not in names:
+        raise ValueError("Ancestor ID missing from its tree.")
+    reachable = _upward(parents, person_id)
+    # Count routes without expanding a repeated branch into every possible path.
+    counts = {}
+    for key in ancestor_order(parents):
+        counts[key] = 1 if key == ancestor_id else sum(counts[p] for p in parents[key])
+    links = [edge for child in reachable if child != ancestor_id
+             for parent, edge in parents[child].items() if counts[parent]]
+    return counts[person_id], links
+
+
 def compare(left_rows, left_id, right_rows, right_id, pairs=None):
     """Use the same list twice for one tree. Distinct trees require an explicit crosswalk."""
     left, lp = _tree(left_rows)
@@ -82,12 +104,9 @@ def compare(left_rows, left_id, right_rows, right_id, pairs=None):
     lprev, rprev = _upward(lp, left_id), _upward(rp, right_id)
     shared = {a for a, b in matches.items() if a in lprev and b in rprev}
     older = set()
-    try:
-        for key in reversed(list(TopologicalSorter(graph).static_order())):
-            if key in shared or key in older:
-                older.update(graph[key])
-    except CycleError:
-        raise ValueError("Parent links or reviewed pairs create a cycle.") from None
+    for key in reversed(ancestor_order(graph)):
+        if key in shared or key in older:
+            older.update(graph[key])
 
     results = []
     for a in shared - older:

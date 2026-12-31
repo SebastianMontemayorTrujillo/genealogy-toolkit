@@ -1,4 +1,4 @@
-# Genealogy research workflow
+# Genealogy Toolkit for research agents
 
 ## Keep family records local
 
@@ -6,21 +6,25 @@ Read the relationship and evidence CSV files and Markdown notes from a private l
 
 ## Start with one relationship
 
+From the checkout run `uv sync --locked` and `uv run --locked python -m unittest -q` before handling records. Use the resulting local interpreter for offline work. Follow the [single-command workflow](README.md#build-a-case-offline) when a relationship CSV and ledger are ready. Keep one stable ID per individual. Use a new directory per run.
+
 Identify the link to test. Gather names as remembered, including compound given names, both surnames where customary, spelling variants and married forms. Note approximate event dates, places, relatives and any distinguishing occupation. Record who supplied each fact. Leave unknown fields blank and keep proposed identities separate from family testimony.
 
 ## Find records
 
 Use `sources.csv` to select collections by event, jurisdiction, period and access. Verify the specific volume and index coverage. Birth, registration and baptism can occur in different places and years.
 
-Start with existing evidence. Use the optional offline MCP tools to find records by ID and compare parent links. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
+Start with existing evidence. Query the local MCP server with `find_sources`, `find_relationships` and `find_evidence`. Use `get_evidence` for a group of IDs and `trace_ancestry` for all routes to a named ancestor. The server reads a snapshot, so restart it after local edits. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
 
 For authorized browser lookups, use the Brave extension when available. Follow provider limits on automation. FamilySearch historical record searches require manual use of its site. Enter only the details needed for a search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
 
-For Monterrey historical references, use `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
+For Monterrey historical references, use `search_monterrey` and `read_monterrey_record` or `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
 
-For Nuevo León parish searches, enter known parent roles and the child's given names explicitly. Check the couple's other children and burial entries for reused names. Compare the original pages, village, ages and witnesses before identifying a child with an adult. Never infer a surname or role from row order.
+For Nuevo León and Coahuila civil and parish searches, enter known parent roles and the child's given names explicitly. Check the couple's other children and burial entries for reused names. Compare the original pages, village, ages and witnesses before identifying a child with an adult. Never infer a surname or role from row order.
 
-For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Check surname variants in the Rosario catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
+Search a person as the subject and as a spouse, child, parent and informant. Try each given name, the first surname alone and both surnames in their original order. Check the previous and next image when an act crosses a page. Use `birth_window` with event dates and completed ages, then look outside the overlap for age errors or delayed registration. For newspapers, use `find_uanl_issues` to select editions by date and inspect the relevant pages separately.
+
+For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Use `search_dataviva` for catalog headings and its archive search link for descriptions. Use `search_rosario` for surname variants in the university catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
 
 ## Evaluate each claim
 
@@ -36,7 +40,7 @@ Use `common_ancestors` or `common.py` with exact IDs. Across separate trees use 
 
 ## Draw and check an ancestor chart
 
-Follow the [SVG layout rules and commands](README.md#draw-a-private-svg-family-tree). Read the private CSV directly with `pedigree.py` on the local machine. The MCP server remains read-only. Treat example artwork as layout guidance only. Preserve the source order of parents and the supplied evidence status. To illustrate competing paths, prepare a separate private CSV containing the union of the exact links on those paths. Preserve all IDs, statuses and evidence references.
+Follow the [SVG layout rules and commands](README.md#draw-a-private-svg-family-tree). Read the private CSV directly with `pedigree.py` on the local machine. Both MCP servers remain read-only. Treat example artwork as layout guidance only. Preserve the source order of parents and the supplied evidence status. Use `build_case.py --ancestor` to create a separate private CSV and SVG of the union of links on the requested paths. Preserve all IDs, statuses and evidence references.
 
 Inspect the result in an offline vector viewer. For a reproducible raster preview, use [resvg](https://github.com/linebender/resvg) if available. The optional installation below needs Cargo and access to crates.io. Run installation separately from work with private files. The SVG generator itself needs only Python.
 

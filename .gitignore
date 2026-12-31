@@ -16,3 +16,15 @@
 !/test_common.py
 !/pedigree.py
 !/test_pedigree.py
+!/public_mcp.py
+!/test_public_mcp.py
+!/uanl.py
+!/rosario.py
+!/public_http.py
+!/mcp_tools.py
+!/.python-version
+!/pyproject.toml
+!/uv.lock
+!/build_case.py
+!/test_build_case.py
+!/dataviva.py

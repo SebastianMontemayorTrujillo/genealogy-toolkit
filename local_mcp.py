@@ -1,57 +1,94 @@
 """Search a private snapshot of two genealogy CSV files over MCP stdio."""
 import argparse
 
-from mcp.server.fastmcp import FastMCP
-from mcp.types import ToolAnnotations
+from mcp.server import MCPServer
 
-from common import PAIR, REQUIRED, compare
-from research import local_path, read_csv, tokens
+from mcp_tools import read_only_tools
+
+from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
+from research import ROOT, birth_window, evidence_index, local_path, read_csv, tokens
+
+RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
+                 "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
+LINK_FIELDS = ("child_id", "child_name", "parent_id", "parent_name", "parent_role", "source",
+               "verification_status", "candidate_status", "evidence_ids")
 
 
-def search(rows, query, columns):
-    wanted = tokens(query)
-    if not wanted:
-        raise ValueError("Enter a name, keyword or ID.")
-    matches = []
+def searchable(rows, columns):
+    entries = []
     for row in rows:
         entry = {key: row[key] for key in columns if key in row}
-        if wanted <= tokens(" ".join(entry.values())):
-            if len(matches) == 20:
-                return {"matches": matches, "truncated": True}
-            matches.append(entry)
-    return {"matches": matches, "truncated": False}
+        entries.append((entry, tokens(" ".join(entry.values()))))
+    return entries
+
+
+def search(entries, query, offset=0):
+    wanted = tokens(query)
+    if not wanted or offset < 0:
+        raise ValueError("Enter a name, keyword or ID and a nonnegative offset.")
+    matches = [entry for entry, words in entries if wanted <= words]
+    return {"matches": matches[offset:offset + 20], "truncated": len(matches) > offset + 20}
 
 
 def serve(relationships, ledger, other=None, pairs=None):
+    if bool(other) != bool(pairs):
+        raise ValueError("Use --other and --pairs together.")
     links = list(read_csv(local_path(relationships), ("child_name", "parent_name")))
     second = list(read_csv(local_path(other), REQUIRED)) if other else links
     reviewed = list(read_csv(local_path(pairs), PAIR)) if pairs else None
-    records = list(read_csv(local_path(ledger), ("id", "person", "url")))
-    by_id = {}
-    for row in records:
-        for key in [row["id"], *row.get("evidence_ids", "").split()]:
-            if by_id.setdefault(key.casefold(), row) is not row:
-                raise ValueError("Duplicate evidence ID.")
+    records = searchable(read_csv(local_path(ledger), ("id", "person", "url")), RECORD_FIELDS)
+    by_id = evidence_index(row for row, _ in records)
+    families = searchable(links, LINK_FIELDS)
+    sources = searchable(read_csv(ROOT / "sources.csv", ("key", "resource", "url")),
+                         ("key", "resource", "record_type", "coverage", "access", "url", "notes"))
 
-    server = FastMCP("Local genealogy", log_level="WARNING")
-    hints = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+    server = MCPServer("Genealogy Toolkit · Local records", log_level="WARNING")
+    tool = read_only_tools(server, online=False)
 
-    @server.tool(annotations=hints)
-    def find_evidence(query: str) -> dict[str, object]:
+    tool(birth_window)
+
+    @tool
+    def find_evidence(query: str, offset: int = 0) -> dict[str, object]:
         """Look up an exact evidence ID or match all keywords in up to 20 records."""
         record = by_id.get(query.strip().casefold())
-        return search([record] if record else records, query,
-                      ("id", "person", "relative", "relation", "source", "access", "authority",
-                       "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation"))
+        if record is not None and offset >= 0:
+            return {"matches": [record] if offset == 0 else [], "truncated": False}
+        return search(records, query, offset)
 
-    @server.tool(annotations=hints)
-    def find_relationships(query: str) -> dict[str, object]:
+    @tool
+    def get_evidence(ids: list[str]) -> dict[str, object]:
+        """Resolve up to 20 evidence IDs together. Return each document once and list missing IDs."""
+        if not 1 <= len(ids) <= 20 or any(not key.strip() for key in ids):
+            raise ValueError("Supply 1 to 20 nonblank IDs.")
+        found, missing = {}, []
+        for key in ids:
+            record = by_id.get(key.strip().casefold())
+            if record:
+                found[record["id"]] = record
+            else:
+                missing.append(key)
+        return {"matches": list(found.values()), "missing_evidence_ids": missing}
+
+    @tool
+    def find_relationships(query: str, offset: int = 0) -> dict[str, object]:
         """Match names, evidence IDs or status in up to 20 child-parent links."""
-        return search(links, query,
-                      ("child_id", "child_name", "parent_id", "parent_name", "parent_role", "source",
-                       "verification_status", "candidate_status", "evidence_ids"))
+        return search(families, query, offset)
 
-    @server.tool(annotations=hints)
+    @tool
+    def find_sources(query: str, offset: int = 0) -> dict[str, object]:
+        """Find collections by place or record type in the offline source catalog."""
+        return search(sources, query, offset)
+
+    @tool
+    def trace_ancestry(person_id: str, ancestor_id: str) -> dict[str, object]:
+        """Trace every route in the first tree, preserving uncertain links. No match means no known path."""
+        count, steps = trace_paths(links, person_id, ancestor_id)
+        ids = dict.fromkeys(key for step in steps for key in step["evidence_ids"].split())
+        return {"path_count": count, "links": steps,
+                "uncited_links": sum(not step["evidence_ids"] for step in steps),
+                "missing_evidence_ids": [key for key in ids if key.casefold() not in by_id]}
+
+    @tool
     def common_ancestors(left_id: str, right_id: str) -> dict[str, object]:
         """Find lowest shared ancestors by ID. Include evidence and uncertainty on both paths.
 

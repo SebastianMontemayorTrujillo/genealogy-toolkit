@@ -1,0 +1,129 @@
+import io
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import dataviva
+import rosario
+import uanl
+
+
+class DataVivaTest(unittest.TestCase):
+    @patch("dataviva.read_public")
+    def test_window_and_links(self, get):
+        with self.assertRaises(ValueError):
+            dataviva.search_dataviva("Test", -1)
+        get.assert_not_called()
+        url = dataviva.ARCHIVE + "/detail/" + "a" * 24
+        row = {"url": {"url": url}, "t_tulos": "Example"}
+        get.return_value = json.dumps([row] * 21)
+        result = dataviva.search_dataviva("Río & Valle", 20)
+        params = parse_qs(urlsplit(get.call_args.args[0]).query)
+        self.assertEqual(params["$offset"], ["20"])
+        self.assertEqual(params["$q"], ["Río & Valle"])
+        self.assertTrue(result["truncated"])
+        self.assertEqual(len(result["matches"]), 20)
+        self.assertEqual(result["matches"][0]["url"], url)
+        for bad in ({}, [{}], [{"url": {"url": "https://example.org/"}}]):
+            get.return_value = json.dumps(bad)
+            with self.assertRaises(ValueError):
+                dataviva.search_dataviva("Example")
+
+
+class RosarioTest(unittest.TestCase):
+    @patch("public_http.urlopen")
+    def test_order_encoding_and_missing_results(self, send):
+        with self.assertRaises(ValueError):
+            rosario.search_rosario("http://example.org")
+        send.assert_not_called()
+        page = """1/1<br><table width=100% class=registro>
+        <tr><td class=td1>No. de registro:</font></td><td class=td2><b>00001</td></tr>
+        </table><table border=1 class=registro>
+        <tr><td class=td1>Lugar:</td><td class=td2>Río &amp; Valle</td></tr>
+        <tr><td class=td1>Lugar:</td><td class=td2>Otra<br>villa</td></tr></table>"""
+        send.return_value = io.BytesIO(page.encode("latin1"))
+        hit = rosario.search_rosario("Río Ejemplo")
+        self.assertIn("R%EDo+Ejemplo", hit["url"])
+        entry, = hit["matches"]
+        self.assertEqual(entry["id"], "00001")
+        self.assertEqual([f["value"] for f in entry["fields"]], ["Río & Valle", "Otra villa"])
+        page2 = page.replace("1/1", "1/2") + page.replace("1/1", "2/2").replace("00001", "00002")
+        send.return_value = io.BytesIO(page2.encode("latin1"))
+        self.assertEqual([m["id"] for m in rosario.search_rosario("Ejemplo")["matches"]], ["00001", "00002"])
+        send.return_value = io.BytesIO("No se encontraron registros en el catálogo".encode("latin1"))
+        self.assertEqual(rosario.search_rosario("Ejemplo")["total"], 0)
+        for bad in ("Unavailable", page.replace("1/1", "1/2"), page.replace("00001", "x")):
+            send.return_value = io.BytesIO(bad.encode("latin1"))
+            with self.assertRaises(ValueError):
+                rosario.search_rosario("Ejemplo")
+
+XML = b"""<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                     xmlns:dc="http://purl.org/dc/elements/1.1/">
+<rdf:Description rdf:about="https://hemerotecadigital.uanl.mx/items/show/123">
+  <dc:title>Test edition</dc:title>
+  <dc:date>&lt;a href="ignored"&gt;1910-05-10&lt;/a&gt;</dc:date>
+</rdf:Description></rdf:RDF>"""
+
+
+class NewspaperTest(unittest.TestCase):
+    @patch("public_http.urlopen")
+    def test_dates_and_links(self, send):
+        for value in ["1910", "1910-02-30", "1910-13", "1910-12&x=1"]:
+            with self.assertRaises(ValueError):
+                uanl.issues(value)
+        send.assert_not_called()
+        send.return_value = io.BytesIO(XML)
+        result, = uanl.issues("1910-05", 2)
+        self.assertEqual(result, {"title": "Test edition", "date": "1910-05-10",
+                                  "url": "https://hemerotecadigital.uanl.mx/items/show/123"})
+        query = parse_qs(urlsplit(send.call_args.args[0].full_url).query)
+        self.assertEqual(query["page"], ["2"])
+        self.assertEqual(query["advanced[0][terms]"], ["1910-05"])
+        for body in [b"broken", b"<html/>", XML.replace(b"uanl.mx", b"example.com")]:
+            send.return_value = io.BytesIO(body)
+            with self.assertRaises(ValueError):
+                uanl.issues("1910-05-10")
+
+
+class PublicServerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_public_only_over_stdio(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        script = Path(__file__).with_name("public_mcp.py")
+        params = StdioServerParameters(command=sys.executable, args=[str(script)])
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            methods = (await client.list_tools()).tools
+            invalid = {"search_monterrey": {"keyword": " "},
+                       "search_rosario": {"query": " "},
+                       "search_dataviva": {"query": " "},
+                       "read_monterrey_record": dict(collection="x", volume="1", expediente="1", folio="2"),
+                       "wikitree_paths": {"child": "Not an ID", "ancestor": "Example-1"},
+                       "find_uanl_issues": {"period": "1901"}}
+            self.assertEqual(set(invalid), {tool.name for tool in methods})
+            for tool in methods:
+                self.assertTrue(tool.annotations.read_only_hint and tool.annotations.open_world_hint)
+                result = await client.call_tool(tool.name, invalid[tool.name])
+                self.assertTrue(result.is_error)
+                self.assertIn({"search_monterrey": "public historical phrase",
+                               "search_rosario": "historical name",
+                               "search_dataviva": "nonnegative offset",
+                               "read_monterrey_record": "archive locator",
+                               "wikitree_paths": "WikiTree IDs",
+                               "find_uanl_issues": "YYYY-MM"}[tool.name], result.content[0].text)
+
+    async def test_public_lookup_output(self):
+        import public_mcp
+
+        with patch("monterrey.search", return_value=[["5", "2", "1", "3", "urn:example"]] * 21):
+            result = public_mcp.search_monterrey("Example", 20)
+            self.assertEqual(result["total"], 21)
+            self.assertEqual(result["matches"][0]["folio"], "3")
+            self.assertEqual(len(result["matches"]), 1)
+        with patch("wikitree.find_paths", return_value=[[("Example-1", "mother", "Example-2")]]):
+            result = public_mcp.wikitree_paths("Example-1", "Example-2")
+            self.assertEqual(result["paths"][0][0]["parent_role"], "mother")

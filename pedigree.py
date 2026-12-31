@@ -1,14 +1,12 @@
 """Draw an offline, top-down SVG pedigree from a local relationship CSV."""
 import argparse
 import csv
-import os
 import textwrap
 from collections import defaultdict
-from graphlib import CycleError, TopologicalSorter
 from xml.etree import ElementTree as ET
 
-from common import REQUIRED, _tree
-from research import local_path, read_csv
+from common import REQUIRED, _tree, ancestor_order
+from research import local_path, private_file, read_csv
 
 INK = "#193c37"
 PAPER = "#faf8f2"
@@ -25,10 +23,7 @@ def _levels(parents, root, generations):
         raise ValueError("Count at least the starting generation.")
     if any(len(links) > 2 for links in parents.values()):
         raise ValueError("Choose at most two parents per person in a pedigree.")
-    try:
-        TopologicalSorter(parents).prepare()
-    except CycleError:
-        raise ValueError("Parent links create a cycle.") from None
+    ancestor_order(parents)
 
     # Each occurrence remembers the exact child it connects to, even on repeated paths.
     levels = [[(root, None, "")]]
@@ -186,8 +181,7 @@ def run(relationships, root, output, generations=None, highlights=()):
     if dest.suffix.lower() != ".svg":
         raise ValueError("Choose an .svg output file.")
     data = render(read_csv(local_path(relationships), REQUIRED), root, generations, highlights)
-    with open(dest, "x", encoding="utf-8",
-              opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+    with private_file(dest) as stream:
         stream.write(data)
 
 

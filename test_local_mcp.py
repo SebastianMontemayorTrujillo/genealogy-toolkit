@@ -1,12 +1,22 @@
-import importlib.util
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 
-@unittest.skipUnless(importlib.util.find_spec("mcp"), "Optional MCP SDK unavailable")
 class LocalServerTest(unittest.IsolatedAsyncioTestCase):
+    def test_paged_search_filters_fields_before_matching(self):
+        from local_mcp import search, searchable
+
+        rows = [{"id": str(i), "name": "Éxample", "secret": "hidden"} for i in range(21)]
+        entries = searchable(rows, ("id", "name"))
+        self.assertTrue(search(entries, "example")["truncated"])
+        self.assertEqual(search(entries, "example", 20),
+                         {"matches": [{"id": "20", "name": "Éxample"}], "truncated": False})
+        self.assertFalse(search(entries, "hidden")["matches"])
+        with self.assertRaises(ValueError):
+            search(entries, "example", -1)
+
     async def test_private_snapshot_over_stdio(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -26,14 +36,20 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
                 result = await client.call_tool("find_evidence", {"query": "r1"})
-                self.assertEqual(result.structuredContent["matches"], [
+                self.assertEqual(result.structured_content["matches"], [
                     {"id": "R1", "person": "Éxample", "url": "urn:test:1", "observation": "Index"}])
+                window = await client.call_tool("birth_window", {"event_ages": {"2000-02-29": 1}})
+                self.assertEqual(window.structured_content, {"conflict": False, "earliest": "1998-03-01",
+                                                            "latest": "1999-02-28"})
                 result = await client.call_tool("find_relationships", {"query": "example R1 P1"})
-                self.assertEqual(result.structuredContent["matches"][0]["verification_status"], "uncertain")
+                self.assertEqual(result.structured_content["matches"][0]["verification_status"], "uncertain")
                 blank = await client.call_tool("find_evidence", {"query": " "})
-                self.assertTrue(blank.isError)
+                self.assertTrue(blank.is_error)
+                self.assertIn("nonnegative offset", blank.content[0].text)
+                sources = await client.call_tool("find_sources", {"query": "nuevo leon"})
+                self.assertIn("parish_nl", {r["key"] for r in sources.structured_content["matches"]})
                 shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C2"})
-                hit, = shared.structuredContent["matches"]
+                hit, = shared.structured_content["matches"]
                 self.assertEqual(hit["left_id"], "P1")
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
 
@@ -48,11 +64,19 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
                 result = await client.call_tool("find_evidence", {"query": "r3"})
-                hit, = result.structuredContent["matches"]
+                hit, = result.structured_content["matches"]
                 self.assertEqual((hit["id"], hit["alternate_urls"]), ("R1", "urn:test:3"))
                 self.assertNotIn("private", hit)
                 result = await client.call_tool("find_evidence", {"query": "archive marriages"})
-                self.assertEqual(result.structuredContent["matches"], [hit])
+                self.assertEqual(result.structured_content["matches"], [hit])
                 shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C1"})
-                hit, = shared.structuredContent["matches"]
+                hit, = shared.structured_content["matches"]
                 self.assertEqual((hit["left_id"], hit["right_id"]), ("P1", "X"))
+                lineage = await client.call_tool("trace_ancestry",
+                                                 {"person_id": "C1", "ancestor_id": "P1"})
+                self.assertEqual(lineage.structured_content["path_count"], 1)
+                self.assertEqual(lineage.structured_content["missing_evidence_ids"], [])
+                refs = await client.call_tool("get_evidence", {"ids": ["R1", "r3", "R9"]})
+                self.assertEqual([r["id"] for r in refs.structured_content["matches"]], ["R1"])
+                self.assertEqual(refs.structured_content["missing_evidence_ids"], ["R9"])
+                self.assertNotIn("private", refs.structured_content["matches"][0])
