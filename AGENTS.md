@@ -18,6 +18,8 @@ For authorized browser lookups, use the Brave extension when available. Follow p
 
 For Monterrey historical references, use `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
 
+For Nuevo León parish searches, enter known parent roles and the child's given names explicitly. Check the couple's other children and burial entries for reused names. Compare the original pages, village, ages and witnesses before identifying a child with an adult. Never infer a surname or role from row order.
+
 For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Check surname variants in the Rosario catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
 
 ## Evaluate each claim

@@ -59,6 +59,20 @@ def plan(links, evidence, sources):
                            ("child_birth_year", "child_birth_state", "child_birth_country")).strip()
         colombia = family[0].get("child_birth_country", "").casefold() == "colombia"
         catalog = "parish_co" if colombia else "catalog"
+        roles = {p.get("parent_role", "").casefold(): p for p in family}
+        if roles.keys() == {"father", "mother"} and all(
+                tokens(p.get("child_birth_country", "")) == {"mexico"} and
+                tokens(p.get("child_birth_state", "")) == {"nuevo", "leon"} for p in family):
+            params = {role: search_name(roles[role]) for role in ("father", "mother")}
+            parents = " | ".join(roles[role]["parent_name"] for role in params)
+            terms = " ".join(f'"{name.replace("_", " ")}"' for name in params.values())
+            base = sources["parish_nl"] + "?"
+            yield task(child, parents, "Find siblings by both parents", "parish_nl",
+                       base + urlencode(params), terms)
+            given = family[0].get("child_given_names", "")
+            if given and given == family[1].get("child_given_names"):
+                yield task(child, parents, "Search without child surname", "parish_nl",
+                           base + urlencode(dict(params, name=given)), f'"{given}" {terms}')
         for p in family:
             name = p["parent_name"]
             yield task(child, name, "Check original entry for parent", catalog,

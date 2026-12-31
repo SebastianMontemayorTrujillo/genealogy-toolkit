@@ -70,6 +70,30 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual(research.run(self.people, self.out), 2)
         self.assertNotIn("spouse=", self.out.read_text(encoding="utf-8"))
 
+    def test_parish_search_omits_child_surname_and_uses_declared_roles(self):
+        self.people.write_text(
+            "child_name,parent_name,parent_given_names,parent_first_surname,"
+            "child_birth_country,child_birth_state,parent_role,child_given_names\n"
+            "Eva Example,Person One Ábc,Person One,Ábc,México,Nuevo León,mother,Eva\n"
+            "Eva Example,Other Example,Other,Example,Mexico,Nuevo Leon,father,Eva\n",
+            encoding="utf-8")
+        research.run(self.people, self.out)
+        with self.out.open(encoding="utf-8", newline="") as stream:
+            queries = [parse_qs(urlsplit(r["url"]).query) for r in csv.DictReader(stream)
+                       if r["source"] == "parish_nl"]
+        parents = {"father": ["Other_Example"], "mother": ["Person One_Ábc"]}
+        self.assertEqual(queries, [parents, dict(parents, name=["Eva"])])
+
+    def test_no_parent_query_for_ambiguous_roles_or_geography(self):
+        with self.people.open(encoding="utf-8") as stream:
+            rows = [dict(r, child_birth_country="Mexico", child_birth_state="Nuevo León")
+                    for r in csv.DictReader(stream)]
+        sources = {"catalog": "x", "border_mx": "y", "parish_nl": "z"}
+        self.assertFalse(any(r[3] == "parish_nl" for r in research.plan(rows, {}, sources)))
+        rows[0].update(parent_role="father")
+        rows[1].update(parent_role="mother", child_birth_state="Another state")
+        self.assertFalse(any(r[3] == "parish_nl" for r in research.plan(rows, {}, sources)))
+
 
 if __name__ == "__main__":
     unittest.main()

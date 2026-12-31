@@ -60,10 +60,12 @@ python3 -m unittest -v
 Prepare two UTF-8 CSV files there. Use a separate row per child and parent. The first four relationship fields are required. Keep the name as supplied. Enter the search components yourself to preserve compound given names and surnames. Leave other unknown fields blank.
 
 ```csv
-child_name,parent_name,parent_given_names,parent_first_surname,child_id,child_birth_year,child_birth_state,child_birth_country,source,verification_status
+child_name,parent_name,parent_given_names,parent_first_surname,child_id,child_birth_year,child_birth_state,child_birth_country,source,verification_status,parent_role,child_given_names
 ```
 
 Use the same child ID for both parents. With no ID, the planner groups identical child names. Give namesakes separate IDs. Use separate groups to test competing hypotheses. The planner supports one or two parents per group.
+
+For a birth in Nuevo León, Mexico, enter the state and country on both rows. Set the optional `parent_role` to `father` and `mother` on the respective rows to get a parish search for children of that couple. Supply the same `child_given_names` on both rows for a second search that omits the child's surname. This helps with abbreviations and misspellings. The planner prepares links offline. Opening one shares its query with the provider.
 
 The optional evidence ledger requires a unique ID, person and URL. Include the relative when known. Preserve the transcription and note which parts you could inspect.
 
