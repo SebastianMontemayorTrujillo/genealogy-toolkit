@@ -180,3 +180,24 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([r["id"] for r in refs.structured_content["matches"]], ["R1"])
                 self.assertEqual(refs.structured_content["missing_evidence_ids"], ["R9"])
                 self.assertNotIn("private", refs.structured_content["matches"][0])
+
+                # A journal entry saved before its citation must not return stale results.
+                with journal.open("a", encoding="utf-8") as stream:
+                    stream.write("2020-01-03,Birth,C1,R4,Read original,Check copy,hidden\n")
+                self.assertTrue((await client.call_tool("resume_research", {})).is_error)
+                with ledger.open("a", encoding="utf-8") as stream:
+                    stream.write("R4,Example,urn:test:4,R4,Archive,Births,,Original,hidden,\n")
+                resume = await client.call_tool("resume_research", {})
+                self.assertEqual(resume.structured_content["matches"][0]["evidence_ids"], "R4")
+                refs = await client.call_tool("get_evidence", {"ids": ["R4"]})
+                self.assertEqual(refs.structured_content["matches"][0]["observation"], "Original")
+                self.assertNotIn("private", refs.structured_content["matches"][0])
+
+                replacement = Path(folder) / "new.csv"
+                replacement.write_text("left_id,right_id\n", encoding="utf-8")
+                replacement.replace(pairs)
+                shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C1"})
+                self.assertEqual(shared.structured_content["matches"], [])
+                pairs.rename(replacement)
+                pairs.symlink_to(replacement)
+                self.assertTrue((await client.call_tool("resume_research", {})).is_error)

@@ -1,6 +1,9 @@
-"""Search a private snapshot of genealogy CSV files over MCP stdio."""
+"""Search local genealogy CSV files over MCP stdio."""
 import argparse
+import stat
 from datetime import date
+from functools import lru_cache
+from types import SimpleNamespace
 
 from mcp.server import MCPServer
 
@@ -51,18 +54,51 @@ def journal_entries(path, by_id):
     return entries, list(latest.values())
 
 
-def serve(relationships, ledger, other=None, pairs=None, journal=None):
-    if bool(other) != bool(pairs):
-        raise ValueError("Use --other and --pairs together.")
-    links = list(read_csv(local_path(relationships), ("child_name", "parent_name")))
-    second = list(read_csv(local_path(other), REQUIRED)) if other else links
-    reviewed = list(read_csv(local_path(pairs), PAIR)) if pairs else None
-    records = searchable(read_csv(local_path(ledger), ("id", "person", "url")), RECORD_FIELDS)
+def load_case(relationships, ledger, other, pairs, journal):
+    links = list(read_csv(relationships, ("child_name", "parent_name")))
+    second = list(read_csv(other, REQUIRED)) if other else links
+    reviewed = list(read_csv(pairs, PAIR)) if pairs else None
+    records = searchable(read_csv(ledger, ("id", "person", "url")), RECORD_FIELDS)
     for row, words in records:
         for film, _ in film_references(row):
             words.update(("dgs", film, film.lstrip("0")))
     by_id = evidence_index(row for row, _ in records)
-    families = searchable(links, LINK_FIELDS)
+    return SimpleNamespace(links=links, second=second, reviewed=reviewed,
+                           families=searchable(links, LINK_FIELDS), records=records, by_id=by_id,
+                           notes=journal_entries(journal, by_id) if journal else None)
+
+
+def file_versions(paths):
+    versions = []
+    for path in paths:
+        if path is None:
+            continue
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or local_path(path) != path:
+            raise ValueError("Keep the configured paths pointed at regular local files.")
+        versions.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return tuple(versions)
+
+
+def serve(relationships, ledger, other=None, pairs=None, journal=None):
+    if bool(other) != bool(pairs):
+        raise ValueError("Use --other and --pairs together.")
+    paths = tuple(local_path(p) if p is not None else None for p in (relationships, ledger, other, pairs, journal))
+
+    @lru_cache(maxsize=1)
+    def load(versions):
+        case = load_case(*paths)
+        if file_versions(paths) != versions:
+            raise ValueError("Files changed while loading. Retry after saving the case.")
+        return case
+
+    def current():
+        try:
+            return load(file_versions(paths))
+        except OSError:
+            raise ValueError("Cannot read the configured case files. Check the paths and retry.") from None
+
+    current()
     sources = searchable(read_csv(ROOT / "sources.csv", ("key", "resource", "url")),
                          ("key", "resource", "record_type", "coverage", "access", "url", "notes"))
 
@@ -73,25 +109,25 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     tool(full_text_link)
 
     if journal:
-        all_notes, latest = journal_entries(journal, by_id)
-
         @tool
         def resume_research(query: str = "", history: bool = False, offset: int = 0) -> dict[str, object]:
             """Read the latest finding per person and topic. Set history for earlier notes, newest first."""
+            all_notes, latest = current().notes
             return search(all_notes if history else latest, query, offset, allow_empty=True)
 
     @tool
     def find_evidence(query: str, offset: int = 0) -> dict[str, object]:
         """Look up an exact evidence ID or match all keywords, including DGS numbers with or without leading zeros."""
-        record = by_id.get(query.strip().casefold())
+        case = current()
+        record = case.by_id.get(query.strip().casefold())
         if record is not None and offset >= 0:
             return {"matches": [record] if offset == 0 else [], "truncated": False}
-        return search(records, query, offset)
+        return search(case.records, query, offset)
 
     @tool
     def locate_film(evidence_id: str) -> dict[str, object]:
         """Build image and film-scoped search links offline. Verify coverage and numbering in the catalog."""
-        record = by_id.get(evidence_id.strip().casefold())
+        record = current().by_id.get(evidence_id.strip().casefold())
         if record is None:
             raise ValueError("Unknown evidence ID.")
         result = {"id": record["id"], "candidates": film_images(record)}
@@ -111,6 +147,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         if not 1 <= len(ids) <= 20 or any(not key.strip() for key in ids):
             raise ValueError("Supply 1 to 20 nonblank IDs.")
         found, missing = {}, []
+        by_id = current().by_id
         for key in ids:
             record = by_id.get(key.strip().casefold())
             if record:
@@ -122,7 +159,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     @tool
     def find_relationships(query: str, offset: int = 0) -> dict[str, object]:
         """Match names, evidence IDs or status in up to 20 child-parent links."""
-        return search(families, query, offset)
+        return search(current().families, query, offset)
 
     @tool
     def find_sources(query: str, offset: int = 0) -> dict[str, object]:
@@ -132,11 +169,12 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     @tool
     def trace_ancestry(person_id: str, ancestor_id: str, statuses: list[str] | None = None) -> dict[str, object]:
         """Trace all routes in the first tree. Optionally keep only exact verification statuses."""
-        count, steps = trace_paths(links, person_id, ancestor_id, statuses=statuses)
+        case = current()
+        count, steps = trace_paths(case.links, person_id, ancestor_id, statuses=statuses)
         ids = dict.fromkeys(key for step in steps for key in step["evidence_ids"].split())
         return {"path_count": count, "links": steps,
                 "uncited_links": sum(not step["evidence_ids"] for step in steps),
-                "missing_evidence_ids": [key for key in ids if key.casefold() not in by_id]}
+                "missing_evidence_ids": [key for key in ids if key.casefold() not in case.by_id]}
 
     @tool
     def common_ancestors(left_id: str, right_id: str, include_svg: bool = False,
@@ -148,8 +186,9 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         A missing match only describes the supplied trees and reviewed identities.
         Set include_svg for a private comparison drawing when there are matches.
         """
-        matches = compare(links, left_id, second, right_id, reviewed, statuses=statuses)
-        result = {"matches": matches, "separate_trees": reviewed is not None}
+        case = current()
+        matches = compare(case.links, left_id, case.second, right_id, case.reviewed, statuses=statuses)
+        result = {"matches": matches, "separate_trees": case.reviewed is not None}
         if include_svg and matches:
             result["svg"] = render_kinship(matches)
         return result

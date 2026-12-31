@@ -182,7 +182,7 @@ This uses the public search form and its existing record links. The city can cha
 
 ## Local MCP server
 
-Use `local_mcp.py` with a trusted stdio client to search records you already have. The server reads the supplied files once at startup. Restart it after editing them. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
+Use `local_mcp.py` with a trusted stdio client to search records you already have. The server loads the private CSV files at startup. Each case query checks for changes and reloads the files together when needed. Save related changes before querying. A valid intermediate save may still represent unfinished work. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
 
 Use absolute paths in a trusted stdio client. From the checkout the equivalent launch command is
 
@@ -196,7 +196,7 @@ To resume work across sessions, add `--journal "$case_dir/journal.csv"` to that 
 date,topic,person_id,evidence_ids,finding,next_step
 ```
 
-Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable person ID, space-separated ledger IDs, the conclusion and the next record to check. Use a CSV writer to quote commas. All fields are required. The server checks dates and evidence IDs on startup. It exposes only the six fields above.
+Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable person ID, space-separated ledger IDs, the conclusion and the next record to check. Use a CSV writer to quote commas. All fields are required. The server checks dates and evidence IDs whenever it loads the files. It exposes only the six fields above.
 
 - `resume_research(query="", history=False, offset=0)` is available with a journal. It shows the last row for each person and topic, newest first. Search this view by keyword or set `history=True` to include superseded findings.
 - `find_evidence(query, offset=0)` prioritizes an exact evidence ID, including an alias for a grouped document. Search `DGS 1234567` or `DGS 001234567` to find records on the same film, even when only a link contains the film and frame. Add a keyword such as `births` to narrow the results.
@@ -209,10 +209,10 @@ Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable 
 - `birth_window(event_ages)` intersects completed ages on event dates, for example `{"2000-01-01": 25, "2002-09-16": 28}`. Use event dates rather than filing dates. A conflict means the ages cannot all be exact. For a February 29 birthday the calculation uses March 1 in non-leap years.
 - `trace_ancestry(person_id, ancestor_id)` counts all routes and returns their links with uncited steps and missing IDs in the first tree.
 - Both `trace_ancestry` and `common_ancestors` accept an optional `statuses` list such as `["documented_parents", "verified"]`. Use the exact labels in your CSV. Omit this argument to keep all links.
-- `common_ancestors(left_id, right_id)` uses exact IDs. By default it compares two people in the startup relationships file. To use a second tree, append `--other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"` to the server command. The right ID then comes from the second file. Only the first tree's evidence ledger and text search are loaded for lookup. Evidence IDs on the second path refer to that family's own ledger. This tool can return full paths including living relatives. Share only results each participant has agreed to disclose.
+- `common_ancestors(left_id, right_id)` uses exact IDs. By default it compares two people in the first relationships file. To use a second tree, append `--other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"` to the server command. The right ID then comes from the second file. Only the first tree's evidence ledger and text search are loaded for lookup. Evidence IDs on the second path refer to that family's own ledger. This tool can return full paths including living relatives. Share only results each participant has agreed to disclose.
   Set `include_svg=true` to receive a [comparison drawing](#draw-a-comparison) in the `svg` field when matches exist. The server writes no files.
 
-Text searches ignore case and accents and require every query word. Read the next 20 matches by increasing the offset by 20 when `truncated` is true. Restart the server to use updated CSV files.
+Text searches ignore case and accents and require every query word. Read the next 20 matches by increasing the offset by 20 when `truncated` is true. If a file changes during a reload or a journal citation is missing, finish the edits and repeat the query. Restart the server to change the configured paths or refresh the bundled source catalog.
 
 ## Public MCP server
 
