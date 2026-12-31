@@ -51,6 +51,23 @@ class CommonTest(unittest.TestCase):
         self.assertEqual(compare(tree, "a", tree, "e")[0]["left_distance"], 2)
         self.assertEqual(compare(tree, "a", tree, "e")[0]["right_path"], [])
 
+    def test_filter_before_finding_nearest_matches(self):
+        tree = [edge("a", "p", verification_status="guess"), edge("b", "p", verification_status="seen"),
+                edge("p", "g", verification_status="seen"), edge("a", "g", verification_status="seen")]
+        keep = ["seen"]
+        self.assertEqual(compare(tree, "a", tree, "b")[0]["left_id"], "p")
+        filtered, = compare(tree, "a", tree, "b", statuses=keep)
+        self.assertEqual((filtered["left_id"], filtered["right_distance"]), ("g", 2))
+        self.assertEqual(trace_ancestry(tree, "a", "g", statuses=keep)[0], 1)
+        self.assertEqual(trace_ancestry(tree, "a", "g", statuses=keep + ["guess"])[0], 2)
+        left, right = [edge("a", "p", verification_status="seen")], [edge("b", "q")]
+        pairs = [dict(left_id="p", right_id="q")]
+        self.assertEqual(compare(left, "a", right, "b", pairs, statuses=keep), [])
+        self.assertEqual(trace_ancestry(right, "b", "q", statuses=keep), (0, []))
+        for invalid in ([], [""], "seen"):
+            with self.assertRaises(ValueError):
+                compare(tree, "a", tree, "b", statuses=invalid)
+
     def test_explicit_crosswalk_only_and_no_extra_columns(self):
         a = [edge("a", "p", evidence_ids="R1", verification_status="uncertain", secret="hidden"),
              edge("p", "q")]

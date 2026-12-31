@@ -170,6 +170,12 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                                                  {"person_id": "C1", "ancestor_id": "P1"})
                 self.assertEqual(lineage.structured_content["path_count"], 1)
                 self.assertEqual(lineage.structured_content["missing_evidence_ids"], [])
+                filtered = await client.call_tool("trace_ancestry", {
+                    "person_id": "C1", "ancestor_id": "P1", "statuses": ["reported"]})
+                self.assertEqual(filtered.structured_content["path_count"], 0)
+                filtered = await client.call_tool("common_ancestors", {
+                    "left_id": "C1", "right_id": "C1", "include_svg": True, "statuses": ["reported"]})
+                self.assertEqual(filtered.structured_content, {"matches": [], "separate_trees": True})
                 refs = await client.call_tool("get_evidence", {"ids": ["R1", "r3", "R9"]})
                 self.assertEqual([r["id"] for r in refs.structured_content["matches"]], ["R1"])
                 self.assertEqual(refs.structured_content["missing_evidence_ids"], ["R9"])

@@ -13,7 +13,7 @@ PAIR = ("left_id", "right_id")
 SUMMARY = ("left_id", "left_name", "right_id", "right_name", "left_distance", "right_distance")
 
 
-def _tree(rows):
+def _tree(rows, statuses=None):
     names, parents = {}, {}
     for row in rows:
         edge = {k: (row.get(k) or "").strip() for k in STEP}
@@ -28,6 +28,13 @@ def _tree(rows):
         if edge["parent_id"] in links:
             raise ValueError("Duplicate child-parent link. Combine its evidence in one row.")
         links[edge["parent_id"]] = edge
+    if statuses is not None:
+        if isinstance(statuses, str) or not statuses or any(not s.strip() for s in statuses):
+            raise ValueError("Supply one or more nonblank verification statuses.")
+        allowed = {s.strip() for s in statuses}
+        # Keep isolated IDs for crosswalk validation and zero-length paths.
+        for key, links in parents.items():
+            parents[key] = {p: r for p, r in links.items() if r["verification_status"] in allowed}
     return names, parents
 
 
@@ -59,9 +66,9 @@ def ancestor_order(graph):
         raise ValueError("Parent links or reviewed pairs create a cycle.") from None
 
 
-def trace_ancestry(rows, person_id, ancestor_id):
+def trace_ancestry(rows, person_id, ancestor_id, *, statuses=None):
     """Count all paths and return each link on them once, in child-first order."""
-    names, parents = _tree(rows)
+    names, parents = _tree(rows, statuses)
     if ancestor_id not in names:
         raise ValueError("Ancestor ID missing from its tree.")
     reachable = _upward(parents, person_id)
@@ -74,9 +81,9 @@ def trace_ancestry(rows, person_id, ancestor_id):
     return counts[person_id], links
 
 
-def compare(left_rows, left_id, right_rows, right_id, pairs=None):
+def compare(left_rows, left_id, right_rows, right_id, pairs=None, *, statuses=None):
     """Use the same list twice for one tree. Distinct trees require an explicit crosswalk."""
-    left, lp = _tree(left_rows)
+    left, lp = _tree(left_rows, statuses)
     graph = {key: set(links) for key, links in lp.items()}
     if pairs is None:
         if left_rows is not right_rows:
@@ -84,7 +91,7 @@ def compare(left_rows, left_id, right_rows, right_id, pairs=None):
         right, rp = left, lp
         matches = {key: key for key in left}
     else:
-        right, rp = _tree(right_rows)
+        right, rp = _tree(right_rows, statuses)
         matches = {}
         mapped = {}
         for pair in pairs:
@@ -124,6 +131,7 @@ if __name__ == "__main__":
     parser.add_argument("right_id")
     parser.add_argument("--other", help="Second local relationships CSV")
     parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
+    parser.add_argument("--status", action="append", help="Keep links with this verification_status in both trees. Repeat to allow more.")
     parser.add_argument("--svg", help="Write a new private two-column SVG instead of printing CSV")
     args = parser.parse_args()
     if bool(args.other) != bool(args.pairs):
@@ -132,7 +140,7 @@ if __name__ == "__main__":
         first = list(read_csv(local_path(args.relationships), REQUIRED))
         second = list(read_csv(local_path(args.other), REQUIRED)) if args.other else first
         pairs = read_csv(local_path(args.pairs), PAIR) if args.pairs else None
-        results = compare(first, args.left_id, second, args.right_id, pairs)
+        results = compare(first, args.left_id, second, args.right_id, pairs, statuses=args.status)
         if args.svg is not None:
             from pedigree import render_kinship
             dest = local_path(args.svg)

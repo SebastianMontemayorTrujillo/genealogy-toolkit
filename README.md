@@ -75,7 +75,7 @@ The SVG includes names, IDs and evidence references, even in tooltips. Keep it p
 
 ## Compare local trees
 
-The comparison needs four UTF-8 CSV columns, `child_id,child_name,parent_id,parent_name`. Repeat a person's ID and display name consistently across their rows. Keep variants in the evidence ledger. Include `verification_status` and `evidence_ids` to retain uncertainty on each link. Keep competing hypotheses in separate snapshots. The comparator follows every supplied edge, including tentative ones.
+The comparison needs four UTF-8 CSV columns, `child_id,child_name,parent_id,parent_name`. Repeat a person's ID and display name consistently across their rows. Keep variants in the evidence ledger. Include `verification_status` and `evidence_ids` to retain uncertainty on each link. Keep competing hypotheses in separate snapshots. By default the comparator follows every supplied edge, including tentative ones.
 
 For two separate files, prepare a small private `pairs.csv` with columns `left_id,right_id`. Include one row for each individual you can identify in both files. Check spouse, parents, dates, places and sources. Each ID may appear once per side. The comparator never joins on name or matching ID text across files. A header-only map means no shared identities have been supplied.
 
@@ -88,6 +88,16 @@ uv run --locked python common.py "$case_dir/left.csv" A1 A2
 The second command compares two people in one tree. Both print private CSV to standard output. Avoid shared terminals or logs. The comparator retains all shared ancestors who have no closer shared descendant in the supplied graph, including both members of a couple. It shows one shortest path per side for each. The starting person counts as distance zero, so a direct ancestor can match. Equal names with different IDs remain distinct. Conflicting cycles stop the comparison. Missing records or an incomplete map can hide a closer connection.
 
 For a common ancestor at distances of at least two on both sides, cousin degree is the shorter distance minus one, and removals are the difference. A shared couple can explain a single relationship. Several different routes can coexist. Use the actual paths when interpreting these distances.
+
+### Check how much depends on uncertain links
+
+Compare once with all links. Then repeat with the exact statuses you accept for this check. A tentative shortcut can hide an older common ancestor. Filtering the final results alone would miss that person.
+
+```sh
+uv run --locked python common.py "$case_dir/left.csv" A1 A2 --status documented_parents --status verified
+```
+
+Each `--status` adds an allowed value. The filter applies to both inputs before tracing or drawing. Blank or missing statuses drop out. Keep the same IDs and reviewed identity pairs. A result with no paths means no route survived the selected statuses. Review the evidence behind each status separately.
 
 ### Draw a comparison
 
@@ -198,6 +208,7 @@ Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable 
 - `find_sources(query, offset=0)` searches the included collection catalog.
 - `birth_window(event_ages)` intersects completed ages on event dates, for example `{"2000-01-01": 25, "2002-09-16": 28}`. Use event dates rather than filing dates. A conflict means the ages cannot all be exact. For a February 29 birthday the calculation uses March 1 in non-leap years.
 - `trace_ancestry(person_id, ancestor_id)` counts all routes and returns their links with uncited steps and missing IDs in the first tree.
+- Both `trace_ancestry` and `common_ancestors` accept an optional `statuses` list such as `["documented_parents", "verified"]`. Use the exact labels in your CSV. Omit this argument to keep all links.
 - `common_ancestors(left_id, right_id)` uses exact IDs. By default it compares two people in the startup relationships file. To use a second tree, append `--other "$case_dir/right.csv" --pairs "$case_dir/pairs.csv"` to the server command. The right ID then comes from the second file. Only the first tree's evidence ledger and text search are loaded for lookup. Evidence IDs on the second path refer to that family's own ledger. This tool can return full paths including living relatives. Share only results each participant has agreed to disclose.
   Set `include_svg=true` to receive a [comparison drawing](#draw-a-comparison) in the `svg` field when matches exist. The server writes no files.
 

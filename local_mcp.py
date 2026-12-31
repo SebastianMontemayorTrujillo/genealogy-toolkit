@@ -130,23 +130,25 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         return search(sources, query, offset)
 
     @tool
-    def trace_ancestry(person_id: str, ancestor_id: str) -> dict[str, object]:
-        """Trace every route in the first tree, preserving uncertain links. No match means no known path."""
-        count, steps = trace_paths(links, person_id, ancestor_id)
+    def trace_ancestry(person_id: str, ancestor_id: str, statuses: list[str] | None = None) -> dict[str, object]:
+        """Trace all routes in the first tree. Optionally keep only exact verification statuses."""
+        count, steps = trace_paths(links, person_id, ancestor_id, statuses=statuses)
         ids = dict.fromkeys(key for step in steps for key in step["evidence_ids"].split())
         return {"path_count": count, "links": steps,
                 "uncited_links": sum(not step["evidence_ids"] for step in steps),
                 "missing_evidence_ids": [key for key in ids if key.casefold() not in by_id]}
 
     @tool
-    def common_ancestors(left_id: str, right_id: str, include_svg: bool = False) -> dict[str, object]:
+    def common_ancestors(left_id: str, right_id: str, include_svg: bool = False,
+                         statuses: list[str] | None = None) -> dict[str, object]:
         """Find lowest shared ancestors by ID. Include evidence and uncertainty on both paths.
 
         With a second tree configured, right_id is from that tree. A match is a lead.
+        Optionally keep only exact verification statuses in both trees before finding matches.
         A missing match only describes the supplied trees and reviewed identities.
         Set include_svg for a private comparison drawing when there are matches.
         """
-        matches = compare(links, left_id, second, right_id, reviewed)
+        matches = compare(links, left_id, second, right_id, reviewed, statuses=statuses)
         result = {"matches": matches, "separate_trees": reviewed is not None}
         if include_svg and matches:
             result["svg"] = render_kinship(matches)

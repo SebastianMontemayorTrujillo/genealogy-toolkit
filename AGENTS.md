@@ -28,6 +28,8 @@ Use `full_text_link` with separate required phrases to look for two people toget
 
 Look for the marriage investigation in the weeks or months before the ceremony. A previous spouse or a sibling reporting a death can distinguish people sharing a name. Check the original handwriting even when the text search returns no matches.
 
+When a date or surname seems absent from a register, bracket the event by dated entries on the film. Look at the following line for split names and dates. Inspect the witnesses and sponsors, then check them in independent wills or land transfers. Keep the literal index reading in the notes so the page can be found again. Distinguish permission to marry from a wedding entry.
+
 Search a person as the subject and as a spouse, child, parent and informant. Try each given name, the first surname alone and both surnames in their original order. Check the previous and next image when an act crosses a page. Use `birth_window` with event dates and completed ages, then look outside the overlap for age errors or delayed registration. For newspapers, use `find_uanl_issues` to select editions by date and inspect the relevant pages separately.
 
 For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Use `search_dataviva` for catalog headings and its archive search link for descriptions. Use `search_rosario` for surname variants in the university catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
@@ -45,6 +47,8 @@ Append each new finding or excluded match to the private journal if present. Cit
 Maintain a private [archive index](README.md#keep-an-archive-index). Check each grouped ID against its ledger and keep all page references together. Retain only citations when the provider restricts copying. Verify that every claimed link can be traced to evidence or an explicit family statement.
 
 ## Compare people
+
+Run the comparison with every link first, then repeat with a stated list of accepted `verification_status` values using `statuses` in the local MCP or repeated `--status` arguments on the command line. Check whether a closer tentative match masks another shared ancestor. Report the assumptions for each route and call out any shared records.
 
 Use `common_ancestors` or `common.py` with exact IDs. Across separate trees use only reviewed identity pairs. When the mapping is missing, propose candidates based on shared evidence for review and leave the files separate. Show each nearest shared ancestor, a path from each starting person, distances, evidence IDs and any unverified steps. Report no match as limited to the supplied records. Redact living relatives from any shareable summary by default.
 
