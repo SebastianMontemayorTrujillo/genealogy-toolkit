@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from functools import cache
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = ("subject", "related_person", "goal", "source", "url", "search_terms", "prior_leads")
@@ -93,6 +93,22 @@ def film_images(record):
     return [{"film": film, "image": image,
              "url": f"https://www.familysearch.org/search/film/{film}?i={image - 1}"}
             for film, image in dict.fromkeys(film_references(record)) if image]
+
+
+def full_text_link(phrases: list[str], film: str = "") -> dict[str, str]:
+    """Build an offline FamilySearch link requiring every phrase on the same image. Optional film is a DGS.
+
+    Opening the link shares the phrases with FamilySearch. Check whether the hits belong to one entry.
+    """
+    if not phrases or any(not tokens(p) or any(c in p for c in '"*?') for p in phrases):
+        raise ValueError("Supply nonblank phrases without quotes or wildcards.")
+    params = {}
+    if film:
+        if not re.fullmatch("[0-9]{1,9}", film) or not int(film):
+            raise ValueError("Use the numeric DGS without a prefix.")
+        params["q.groupName"] = str(int(film))
+    params["q.text"] = " ".join(f'+"{p.strip()}"' for p in phrases)
+    return {"url": "https://www.familysearch.org/en/search/full-text/results?" + urlencode(params, quote_via=quote)}
 
 
 def birth_window(event_ages: dict[str, int]) -> dict[str, object]:

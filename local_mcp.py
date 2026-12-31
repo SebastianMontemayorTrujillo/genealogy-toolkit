@@ -8,7 +8,8 @@ from mcp_tools import read_only_tools
 
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
 from pedigree import render_kinship
-from research import ROOT, birth_window, evidence_index, film_images, film_references, local_path, read_csv, tokens
+from research import (ROOT, birth_window, evidence_index, film_images, film_references,
+                      full_text_link, local_path, read_csv, tokens)
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
@@ -69,6 +70,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     tool = read_only_tools(server, online=False)
 
     tool(birth_window)
+    tool(full_text_link)
 
     if journal:
         all_notes, latest = journal_entries(journal, by_id)
@@ -97,6 +99,7 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         if films:
             result["searches"] = [
                 {"film": film,
+                 "catalog": f"https://www.familysearch.org/en/search/catalog/results?q.filmNumber={int(film)}",
                  "records": f"https://www.familysearch.org/en/search/record/results?q.filmNumber={int(film)}",
                  "full_text": f"https://www.familysearch.org/en/search/full-text/results?q.groupName={int(film)}&openEdit"}
                 for film in films]

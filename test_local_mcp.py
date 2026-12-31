@@ -53,6 +53,20 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             search(entries, "example", -1)
 
+    def test_full_text_link_requires_each_phrase_and_keeps_the_scope(self):
+        from urllib.parse import parse_qs, urlsplit
+        from research import full_text_link
+
+        link = full_text_link([" Niño Ágil ", "Río & Mar"], "001234567")
+        parts = urlsplit(link["url"])
+        self.assertEqual(parts.netloc, "www.familysearch.org")
+        self.assertEqual(parse_qs(parts.query), {"q.groupName": ["1234567"],
+                                                  "q.text": ['+"Niño Ágil" +"Río & Mar"']})
+        for phrases, dgs in [([], ""), (["  "], ""), (['A"B'], ""), (["ab*"], ""), (["A"], "0"),
+                             (["A"], "1&x=2"), (["A"], "1234567890")]:
+            with self.assertRaises(ValueError):
+                full_text_link(phrases, dgs)
+
     async def test_private_snapshot_over_stdio(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -72,6 +86,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
                 self.assertNotIn("resume_research", {t.name for t in (await client.list_tools()).tools})
+                result = await client.call_tool("full_text_link", {"phrases": ["Pine Hill", "Lake"]})
+                self.assertEqual(result.structured_content["url"],
+                                 "https://www.familysearch.org/en/search/full-text/results?"
+                                 "q.text=%2B%22Pine%20Hill%22%20%2B%22Lake%22")
                 result = await client.call_tool("locate_film", {"evidence_id": "r1"})
                 self.assertEqual(result.structured_content, {"id": "R1", "candidates": []})
                 self.assertTrue((await client.call_tool("locate_film", {"evidence_id": "X"})).is_error)
@@ -126,6 +144,7 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(film.structured_content["candidates"][0]["image"], 25)
                 self.assertEqual(film.structured_content["searches"], [{
                     "film": "000000001",
+                    "catalog": "https://www.familysearch.org/en/search/catalog/results?q.filmNumber=1",
                     "records": "https://www.familysearch.org/en/search/record/results?q.filmNumber=1",
                     "full_text": "https://www.familysearch.org/en/search/full-text/results?q.groupName=1&openEdit",
                 }])
