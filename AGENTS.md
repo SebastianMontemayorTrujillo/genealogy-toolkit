@@ -16,6 +16,8 @@ Start with existing evidence. Use the optional offline MCP tools to find records
 
 For authorized browser lookups, use the Brave extension when available. Follow provider limits on automation. FamilySearch historical record searches require manual use of its site. Enter only the details needed for a search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
 
+For Monterrey historical references, use `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
+
 ## Evaluate each claim
 
 Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.

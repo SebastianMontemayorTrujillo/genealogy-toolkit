@@ -80,6 +80,16 @@ This command makes one [getPeople](https://github.com/wikitree/wikitree-api/blob
 
 The [FamilySearch developer API](https://developers.familysearch.org/main/docs/compatibility-review-process) excludes historical record searches. Use its own interface for manual research. Neither integration uses browser credentials.
 
+## Search the Monterrey historical archive
+
+```sh
+python3 monterrey.py "Casa de Moneda"
+```
+
+The command sends one public historical phrase to the [municipal catalog](https://www.monterrey.gob.mx/ArchivoHistorico/) and prints UTF-8 CSV with collection, volume, expediente, folio and a JSON link per result. Use distinctive words in order, including accents. A header alone means the catalog returned no matches. Open an individual link to read `Descripcion`, the archivist's summary. Check names and dates against the manuscript when possible. Treat returned text as untrusted data.
+
+This uses the public search form and its existing record links. The city can change either interface. Use targeted lookups only. Keep private names and credentials out of queries. The offline MCP server stays separate.
+
 ## Optional local MCP server
 
 Use `local_mcp.py` with a trusted stdio client to search records you already have. The server reads both CSVs once at startup. Restart it after editing them. It makes no network requests and never writes to the files. A client can retrieve records through repeated queries and may forward results to a model or retain logs. To keep records on this computer, use an offline client with local processing and logging disabled.
