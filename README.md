@@ -137,7 +137,9 @@ id,authority,collection,source,access,person,relative,relation,locator,url,alter
 
 Use the primary ledger ID for `id` and include every related ID in `evidence_ids`, separated by spaces. Use one space-free ID per citation and assign it to one group only. Record the issuing office or archive, series, event date, volume, file, folio, act number and stable image identifier when available. Keep later copy dates separate. Describe the material actually read in `access`, for example `original_image`, `archive_abstract` or `archival_finding_aid`. Describe both the evidence and its limits in `observation`. Separate permanent alternative links with ` | `. Omit session parameters and private access links.
 
-To search this index, pass its path in place of the ledger to the [local MCP server](#local-mcp-server). A grouped ID retrieves the whole record. Use the full ledger for the wording on a particular page.
+Add `--references "$case_dir/references.csv"` to the [local MCP command](#local-mcp-server) alongside the ungrouped ledger. Each reviewed document appears once. Pages outside the groups are still searchable. A group must cite existing ledger IDs, and a page can belong to only one group. The server also accepts a grouped file alone in place of the ledger when you have no separate page transcriptions.
+
+For example, suppose a register entry and its continuation have IDs `R1` and `R2`. After checking that the two pages belong together, set the group's `id` to `R1` and `evidence_ids` to `R1 R2`. Then `get_evidence(["R1", "R2"])` returns one document. Pass `individual=True` to recover each page's original wording from the ledger. Spelling variants and film numbers on either page remain searchable.
 
 ## Run from the checkout
 
@@ -203,7 +205,7 @@ Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable 
 - `locate_film(evidence_id)` builds FamilySearch links offline. It recognizes `001234567_00012` in a locator or link and `DGS 1234567, image 12` or `DGS 1234567, imagen 12` in the locator. The `candidates` list uses a one-based image number and a zero-based link. A locator such as `DGS 1234567, item 2, image 12` supplies only the film because the item may have its own numbering.
   When a film is found, `searches` includes links to its catalog, record index and full-text search. Only the film number goes into those links. Confirm coverage in the catalog and compare the original town, date, folio and handwriting. An empty search can mean a volume has no index.
 - `full_text_link(phrases, film="")` makes a private link with every phrase required. For example, `full_text_link(["Pine Hill", "Lake"], "001234567")` searches for `+"Pine Hill" +"Lake"` on one film. Omit the DGS to search across collections. The tool works offline. Opening the link sends the supplied terms to FamilySearch and can put them in browser history. Two phrases can occur in separate entries on one image. Inspect the original before connecting people.
-- `get_evidence(ids)` resolves 1–20 IDs, groups pages of the same indexed document and reports missing IDs.
+- `get_evidence(ids, individual=False)` resolves 1–20 IDs, groups reviewed pages and reports missing IDs. With `--references`, set `individual=True` to read the individual entries.
 - `find_relationships(query, offset=0)` searches people, IDs, relationship status and sources.
 - `find_sources(query, offset=0)` searches the included collection catalog.
 - `birth_window(event_ages)` intersects completed ages on event dates, for example `{"2000-01-01": 25, "2002-09-16": 28}`. Use event dates rather than filing dates. A conflict means the ages cannot all be exact. For a February 29 birthday the calculation uses March 1 in non-leap years.

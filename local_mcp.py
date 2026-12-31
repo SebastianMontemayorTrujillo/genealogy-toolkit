@@ -54,16 +54,32 @@ def journal_entries(path, by_id):
     return entries, list(latest.values())
 
 
-def load_case(relationships, ledger, other, pairs, journal):
+def load_case(relationships, ledger, other, pairs, journal, references=None):
     links = list(read_csv(relationships, ("child_name", "parent_name")))
     second = list(read_csv(other, REQUIRED)) if other else links
     reviewed = list(read_csv(pairs, PAIR)) if pairs else None
     records = searchable(read_csv(ledger, ("id", "person", "url")), RECORD_FIELDS)
-    for row, words in records:
+    individual = evidence_index(row for row, _ in records)
+    groups, covered = [], {}
+    if references:
+        groups = searchable(read_csv(references, ("id", "person", "url", "evidence_ids")), RECORD_FIELDS)
+        covered = evidence_index(row for row, _ in groups)
+        if not covered.keys() <= individual.keys():
+            raise ValueError("Unknown reference evidence ID.")
+        if len(individual) != len(records):
+            raise ValueError("Use an ungrouped ledger with --references.")
+    for row, words in records + groups:
         for film, _ in film_references(row):
             words.update(("dgs", film, film.lstrip("0")))
-    by_id = evidence_index(row for row, _ in records)
-    return SimpleNamespace(links=links, second=second, reviewed=reviewed,
+    if groups:
+        # Keep spelling variants and film numbers searchable even in a condensed citation.
+        terms = {row["id"].casefold(): words for row, words in records}
+        for row, words in groups:
+            for key in (row["id"], *row["evidence_ids"].split()):
+                words.update(terms[key.casefold()])
+        records = groups + [(row, words) for row, words in records if row["id"].casefold() not in covered]
+    by_id = individual | covered
+    return SimpleNamespace(links=links, second=second, reviewed=reviewed, individual=individual,
                            families=searchable(links, LINK_FIELDS), records=records, by_id=by_id,
                            notes=journal_entries(journal, by_id) if journal else None)
 
@@ -80,10 +96,11 @@ def file_versions(paths):
     return tuple(versions)
 
 
-def serve(relationships, ledger, other=None, pairs=None, journal=None):
+def serve(relationships, ledger, other=None, pairs=None, journal=None, references=None):
     if bool(other) != bool(pairs):
         raise ValueError("Use --other and --pairs together.")
-    paths = tuple(local_path(p) if p is not None else None for p in (relationships, ledger, other, pairs, journal))
+    paths = tuple(local_path(p) if p is not None else None
+                  for p in (relationships, ledger, other, pairs, journal, references))
 
     @lru_cache(maxsize=1)
     def load(versions):
@@ -127,11 +144,13 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
     @tool
     def locate_film(evidence_id: str) -> dict[str, object]:
         """Build image and film-scoped search links offline. Verify coverage and numbering in the catalog."""
-        record = current().by_id.get(evidence_id.strip().casefold())
+        case = current()
+        record = case.by_id.get(evidence_id.strip().casefold())
         if record is None:
             raise ValueError("Unknown evidence ID.")
-        result = {"id": record["id"], "candidates": film_images(record)}
-        films = dict.fromkeys(film for film, _ in film_references(record))
+        pages = [case.individual[key.casefold()] for key in record.get("evidence_ids", "").split()]
+        result = {"id": record["id"], "candidates": film_images(record, *pages)}
+        films = dict.fromkeys(film for film, _ in film_references(record, *pages))
         if films:
             result["searches"] = [
                 {"film": film,
@@ -142,12 +161,13 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
         return result
 
     @tool
-    def get_evidence(ids: list[str]) -> dict[str, object]:
-        """Resolve up to 20 evidence IDs together. Return each document once and list missing IDs."""
+    def get_evidence(ids: list[str], individual: bool = False) -> dict[str, object]:
+        """Resolve up to 20 IDs. Set individual to read the ledger entries before grouping by document."""
         if not 1 <= len(ids) <= 20 or any(not key.strip() for key in ids):
             raise ValueError("Supply 1 to 20 nonblank IDs.")
         found, missing = {}, []
-        by_id = current().by_id
+        case = current()
+        by_id = case.individual if individual else case.by_id
         for key in ids:
             record = by_id.get(key.strip().casefold())
             if record:
@@ -203,7 +223,8 @@ if __name__ == "__main__":
     parser.add_argument("--other", help="Second local relationships CSV")
     parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
     parser.add_argument("--journal", help="Local research journal CSV in chronological order")
+    parser.add_argument("--references", help="Reviewed document groups for an ungrouped private ledger")
     args = parser.parse_args()
     if bool(args.other) != bool(args.pairs):
         parser.error("Use --other and --pairs together.")
-    serve(args.relationships, args.ledger, args.other, args.pairs, args.journal)
+    serve(args.relationships, args.ledger, args.other, args.pairs, args.journal, args.references)

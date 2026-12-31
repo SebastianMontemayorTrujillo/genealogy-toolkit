@@ -75,7 +75,7 @@ def evidence_index(records):
     return by_id
 
 
-def film_references(record):
+def film_references(record, *pages):
     """Yield a digital film number and its full-film image, if specified."""
     text = " ".join(record.get(key, "") for key in ("locator", "url", "alternate_urls"))
     for film, image in re.findall(r"(?<![0-9])([0-9]{9})_([0-9]{5})(?![0-9])", text):
@@ -86,13 +86,16 @@ def film_references(record):
     for film, image in re.findall(pattern, record.get("locator", ""), re.IGNORECASE):
         if int(film):
             yield film.zfill(9), int(image or 0) or None
+    for page in pages:
+        if page is not record:
+            yield from film_references(page)
 
 
-def film_images(record):
+def film_images(record, *pages):
     """Build one candidate FamilySearch link per explicit film and image, offline."""
     return [{"film": film, "image": image,
              "url": f"https://www.familysearch.org/search/film/{film}?i={image - 1}"}
-            for film, image in dict.fromkeys(film_references(record)) if image]
+            for film, image in dict.fromkeys(film_references(record, *pages)) if image]
 
 
 def full_text_link(phrases: list[str], film: str = "") -> dict[str, str]:

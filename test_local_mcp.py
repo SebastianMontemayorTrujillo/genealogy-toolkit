@@ -79,7 +79,7 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                              "C2,Sibling,Éxample,P1,reported,R2\n", encoding="utf-8")
             ledger.write_text("id,person,url,observation,private\n"
                               "R1,Éxample,urn:test:1,Index,hidden\n"
-                              "R2,Other,urn:test:2,Compare R1,hidden\n", encoding="utf-8")
+                              "R2,Other,urn:test:2/000000003_00009,Compare R1,hidden\n", encoding="utf-8")
             script = Path(__file__).with_name("local_mcp.py")
             params = StdioServerParameters(command=sys.executable,
                                            args=[str(script), str(links), str(ledger)])
@@ -112,6 +112,29 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
                 self.assertNotIn("svg", shared.structured_content)
 
+            references = Path(folder) / "references.csv"
+            header = "id,person,url,evidence_ids,alternate_urls,private\n"
+            references.write_text(header + "R1,Example,urn:test:1,R1 R2,urn:test:2,hidden\n", encoding="utf-8")
+            params.args.extend(["--references", str(references)])
+            async with stdio_client(params) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+                ids = {"ids": ["R1", "r2"]}
+                docs = await client.call_tool("get_evidence", ids)
+                doc, = docs.structured_content["matches"]
+                self.assertEqual((doc["id"], doc["alternate_urls"]), ("R1", "urn:test:2"))
+                self.assertNotIn("private", doc)
+                match = await client.call_tool("find_evidence", {"query": "Compare"})
+                self.assertEqual(match.structured_content["matches"], [doc])
+                film = await client.call_tool("locate_film", {"evidence_id": "R1"})
+                self.assertEqual(film.structured_content["candidates"][0]["image"], 9)
+                pages = await client.call_tool("get_evidence", dict(ids, individual=True))
+                self.assertEqual([r["id"] for r in pages.structured_content["matches"]], ["R1", "R2"])
+                references.write_text(header + "R1,Example,urn:test:1,R1 R9,,hidden\n", encoding="utf-8")
+                self.assertTrue((await client.call_tool("get_evidence", ids)).is_error)
+                references.write_text(header, encoding="utf-8")
+                ungrouped = await client.call_tool("get_evidence", ids)
+                self.assertEqual(ungrouped.structured_content, pages.structured_content)
+            del params.args[-2:]
             ledger.write_text("id,person,url,evidence_ids,authority,collection,alternate_urls,observation,private,locator\n"
                               "R1,Example,urn:test:1,R1 R3,Archive,Marriages,urn:test:3/000000001_00025,Index,hidden,\n"
                               'R2,Other,urn:test:2,R2,Archive,Births,,Compare R3,hidden,"DGS 1234567, item 2, image 8"\n',

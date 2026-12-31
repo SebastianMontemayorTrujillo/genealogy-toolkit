@@ -46,6 +46,8 @@ Append each new finding or excluded match to the private journal if present. Cit
 
 Maintain a private [archive index](README.md#keep-an-archive-index). Check each grouped ID against its ledger and keep all page references together. Retain only citations when the provider restricts copying. Verify that every claimed link can be traced to evidence or an explicit family statement.
 
+If the case has [reviewed references](README.md#local-mcp-server), pass `--references` with the private ledger and journal. Use `get_evidence(ids, individual=True)` to compare a transcription with another page before editing a group. Preserve disagreements even when scans describe one event.
+
 ## Compare people
 
 Run the comparison with every link first, then repeat with a stated list of accepted `verification_status` values using `statuses` in the local MCP or repeated `--status` arguments on the command line. Check whether a closer tentative match masks another shared ancestor. Report the assumptions for each route and call out any shared records.
