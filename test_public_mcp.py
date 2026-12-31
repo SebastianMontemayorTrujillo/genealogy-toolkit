@@ -6,9 +6,37 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import banrep
 import dataviva
 import rosario
 import uanl
+
+
+class BanrepTest(unittest.TestCase):
+    @patch("banrep.read_public")
+    def test_exact_phrase_page_and_checked_locators(self, get):
+        for query, offset in [(" ", 0), ("a!b", 0), ("a/b", 0), ("a^b", 0), ("Test", -1)]:
+            with self.assertRaises(ValueError):
+                banrep.search_banrep(query, offset)
+        get.assert_not_called()
+        row = {"collection": "/p17054coll26", "pointer": 123, "title": "Diario", "date": "1901-03-04"}
+
+        def response(total, records):
+            return json.dumps({"pager": {"start": "21", "total": total}, "records": records})
+
+        get.return_value = response(22, [row, dict(row, pointer=124)])
+        result = banrep.search_banrep("  Río   del Valle  ", 20)
+        query = parse_qs(urlsplit(get.call_args.args[0]).query)["q"][0]
+        self.assertIn("/CISOSEARCHALL^Río del Valle^exact^and/title!date/nosort/20/21/", query)
+        self.assertEqual(result["total"], 22)
+        self.assertTrue(result["matches"][0]["url"].endswith("/p17054coll26/id/123"))
+        get.return_value = response(0, [])
+        self.assertEqual(banrep.search_banrep("Unknown", 20)["matches"], [])
+        for bad in ("[]", response(21, [dict(row, pointer="../")]),
+                    response(21, [dict(row, collection="/other")]), response(21, [])):
+            get.return_value = bad
+            with self.assertRaises(ValueError):
+                banrep.search_banrep("Test", 20)
 
 
 class DataVivaTest(unittest.TestCase):
@@ -101,7 +129,8 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
             invalid = {"search_monterrey": {"keyword": " "},
                        "search_rosario": {"query": " "},
                        "search_dataviva": {"query": " "},
-                       "read_monterrey_record": dict(collection="x", volume="1", expediente="1", folio="2"),
+                       "search_banrep": {"query": " "},
+                       "read_monterrey_record": {"collection": "x", "volume": "1", "expediente": "1", "folio": "2"},
                        "wikitree_paths": {"child": "Not an ID", "ancestor": "Example-1"},
                        "find_uanl_issues": {"period": "1901"}}
             self.assertEqual(set(invalid), {tool.name for tool in methods})
@@ -112,6 +141,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIn({"search_monterrey": "public historical phrase",
                                "search_rosario": "historical name",
                                "search_dataviva": "nonnegative offset",
+                               "search_banrep": "historical phrase",
                                "read_monterrey_record": "archive locator",
                                "wikitree_paths": "WikiTree IDs",
                                "find_uanl_issues": "YYYY-MM"}[tool.name], result.content[0].text)

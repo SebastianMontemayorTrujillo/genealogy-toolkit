@@ -26,6 +26,8 @@ Search a person as the subject and as a spouse, child, parent and informant. Try
 
 For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Use `search_dataviva` for catalog headings and its archive search link for descriptions. Use `search_rosario` for surname variants in the university catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
 
+Use `search_banrep` for public historical phrases in Colombian newspapers. Inspect the scanned page and record its date, issue, page and column. Check a second identifying detail before connecting a namesake to the tree.
+
 ## Evaluate each claim
 
 Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.

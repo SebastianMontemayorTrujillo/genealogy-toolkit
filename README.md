@@ -195,6 +195,9 @@ This server takes no local case paths. It sends explicit arguments to public ser
 | `find_uanl_issues(period, page=1)` | Lists [UANL newspaper issues](https://hemerotecadigital.uanl.mx/items/browse) by YYYY-MM or YYYY-MM-DD. This queries publication dates only. |
 | `search_rosario(query)` | Reads up to 25 [Universidad del Rosario](https://appsweb.urosario.edu.co/ABCD/opac_archiur/php/inicio_base.php) student abstracts. Repeated labels retain their order. Narrow the query if truncated. |
 | `search_dataviva(query, offset=0)` | Searches the [Colombian open catalog](https://www.datos.gov.co/Cultura/DATAVIVA/r5h9-7h58/about_data) and returns a link to the broader DataViva description search. |
+| `search_banrep(query, offset=0)` | Searches the [Colombian historical newspaper library](https://babel.banrepcultural.org/digital/collection/p17054coll26) for an exact phrase in catalog fields and machine-read text. Returns up to 20 issue dates, titles and links. Increase the offset by 20 while `truncated` is true. |
 | `wikitree_paths(child, ancestor, generations=5)` | Sends the starting profile and depth to WikiTree and filters for the target locally. |
+
+Newspaper searches use the public [CONTENTdm query service](https://help.oclc.org/Metadata_Services/CONTENTdm_classic_version/Advanced_website_customization/API_Reference/CONTENTdm_classic_version_API). For example, try `search_banrep("ferrocarril del norte")`. Check the issue image and neighboring columns. A name on a membership list can identify a group without establishing a family relationship. Hyphenated line breaks and spelling variations can hide matches.
 
 The public connectors require network access. If a catalog changes or blocks a request, use its original search interface and record the access limit. A request that fails supplies no evidence about the person.

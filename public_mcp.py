@@ -1,13 +1,13 @@
 """Read-only public lookups. This server has no case directory or private ledger."""
 from mcp.server import MCPServer
 
-from mcp_tools import read_only_tools
-
+import banrep
 import dataviva
 import monterrey
 import rosario
 import uanl
 import wikitree
+from mcp_tools import read_only_tools
 
 server = MCPServer("Genealogy Toolkit · Public archives", log_level="WARNING")
 tool = read_only_tools(server, online=True)
@@ -26,6 +26,7 @@ def search_monterrey(keyword: str, offset: int = 0) -> dict[str, object]:
 tool(monterrey.read_record, name="read_monterrey_record")
 tool(rosario.search_rosario)
 tool(dataviva.search_dataviva)
+tool(banrep.search_banrep)
 
 
 @tool
