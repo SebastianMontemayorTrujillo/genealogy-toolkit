@@ -190,7 +190,8 @@ Append one row per finding with a YYYY-MM-DD date, a consistent topic, a stable 
 
 - `resume_research(query="", history=False, offset=0)` is available with a journal. It shows the last row for each person and topic, newest first. Search this view by keyword or set `history=True` to include superseded findings.
 - `find_evidence(query, offset=0)` prioritizes an exact evidence ID, including an alias for a grouped document.
-- `locate_film(evidence_id)` looks for a nine-digit film number followed by an underscore and a five-digit image number in the locator and links. It builds candidate FamilySearch links offline. The viewer uses a zero-based link and displays a one-based image number. Check that the film, town, date, folio and text match. A numeric reference alone does not establish that the same film is available or indexed.
+- `locate_film(evidence_id)` builds FamilySearch links offline. It recognizes `001234567_00012` in a locator or link and `DGS 1234567, image 12` or `DGS 1234567, imagen 12` in the locator. The `candidates` list uses a one-based image number and a zero-based link. A locator such as `DGS 1234567, item 2, image 12` supplies only the film because the item may have its own numbering.
+  When a film is found, `searches` includes links to try the record index and full-text search within that film. Only the film number goes into those links. Confirm coverage in the catalog and compare the original town, date, folio and handwriting. An empty search can mean a volume has no index.
 - `get_evidence(ids)` resolves 1–20 IDs, groups pages of the same indexed document and reports missing IDs.
 - `find_relationships(query, offset=0)` searches people, IDs, relationship status and sources.
 - `find_sources(query, offset=0)` searches the included collection catalog.

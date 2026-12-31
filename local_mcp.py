@@ -8,7 +8,7 @@ from mcp_tools import read_only_tools
 
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
 from pedigree import render_kinship
-from research import ROOT, birth_window, evidence_index, film_images, local_path, read_csv, tokens
+from research import ROOT, birth_window, evidence_index, film_images, film_references, local_path, read_csv, tokens
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
@@ -85,11 +85,19 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
 
     @tool
     def locate_film(evidence_id: str) -> dict[str, object]:
-        """Suggest FamilySearch images from an evidence ID. Verify each volume and page manually."""
+        """Build image and film-scoped search links offline. Verify coverage and numbering in the catalog."""
         record = by_id.get(evidence_id.strip().casefold())
         if record is None:
             raise ValueError("Unknown evidence ID.")
-        return {"id": record["id"], "candidates": film_images(record)}
+        result = {"id": record["id"], "candidates": film_images(record)}
+        films = dict.fromkeys(film for film, _ in film_references(record))
+        if films:
+            result["searches"] = [
+                {"film": film,
+                 "records": f"https://www.familysearch.org/en/search/record/results?q.filmNumber={int(film)}",
+                 "full_text": f"https://www.familysearch.org/en/search/full-text/results?q.groupName={int(film)}&openEdit"}
+                for film in films]
+        return result
 
     @tool
     def get_evidence(ids: list[str]) -> dict[str, object]:

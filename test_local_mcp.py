@@ -15,6 +15,20 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(film_images({"url": "000000001_00000 000000000_00001 0000000001_00001 000000001_000012",
                                       "person": "000000001_00001"}), [])
 
+    def test_dgs_locator_does_not_turn_item_pages_into_film_images(self):
+        from research import film_images, film_references
+
+        record = {"locator": "DGS 001234567, image 12 of 100, dgs: 7654321, imagen 8/50",
+                  "url": "urn:test:001234567_00012"}
+        self.assertEqual([(r["film"], r["image"]) for r in film_images(record)],
+                         [("001234567", 12), ("007654321", 8)])
+        for suffix in ("", ", item 2, image 8", ", image 0", ", image 1,234", ", image 123456"):
+            partial = {"locator": "DGS 1234567" + suffix}
+            self.assertEqual(list(film_references(partial)), [("001234567", None)])
+            self.assertEqual(film_images(partial), [])
+        self.assertFalse(list(film_references({"locator": "DGS 0000000, image 8. DGS 1234567890, image 9",
+                                              "observation": "DGS 1234567, image 1"})))
+
     def test_journal_rejects_missing_citations_and_unordered_dates(self):
         from local_mcp import journal_entries
 
@@ -80,9 +94,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
                 self.assertNotIn("svg", shared.structured_content)
 
-            ledger.write_text("id,person,url,evidence_ids,authority,collection,alternate_urls,observation,private\n"
-                              "R1,Example,urn:test:1,R1 R3,Archive,Marriages,urn:test:3/000000001_00025,Index,hidden\n"
-                              "R2,Other,urn:test:2,R2,Archive,Births,,Compare R3,hidden\n", encoding="utf-8")
+            ledger.write_text("id,person,url,evidence_ids,authority,collection,alternate_urls,observation,private,locator\n"
+                              "R1,Example,urn:test:1,R1 R3,Archive,Marriages,urn:test:3/000000001_00025,Index,hidden,\n"
+                              'R2,Other,urn:test:2,R2,Archive,Births,,Compare R3,hidden,"DGS 1234567, item 2, image 8"\n',
+                              encoding="utf-8")
             other = Path(folder) / "other.csv"
             other.write_text("child_id,child_name,parent_id,parent_name\nC1,Other,X,Example\n", encoding="utf-8")
             pairs = Path(folder) / "pairs.csv"
@@ -109,6 +124,14 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 film = await client.call_tool("locate_film", {"evidence_id": "r3"})
                 self.assertEqual(film.structured_content["id"], "R1")
                 self.assertEqual(film.structured_content["candidates"][0]["image"], 25)
+                self.assertEqual(film.structured_content["searches"], [{
+                    "film": "000000001",
+                    "records": "https://www.familysearch.org/en/search/record/results?q.filmNumber=1",
+                    "full_text": "https://www.familysearch.org/en/search/full-text/results?q.groupName=1&openEdit",
+                }])
+                partial = await client.call_tool("locate_film", {"evidence_id": "R2"})
+                self.assertEqual(partial.structured_content["candidates"], [])
+                self.assertEqual(partial.structured_content["searches"][0]["film"], "001234567")
                 self.assertNotIn("private", hit)
                 result = await client.call_tool("find_evidence", {"query": "archive marriages"})
                 self.assertEqual(result.structured_content["matches"], [hit])

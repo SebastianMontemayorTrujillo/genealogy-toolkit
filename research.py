@@ -75,13 +75,24 @@ def evidence_index(records):
     return by_id
 
 
-def film_images(record):
-    """Build candidate FamilySearch links from explicit film_image references, offline."""
+def film_references(record):
+    """Yield a digital film number and its full-film image, if specified."""
     text = " ".join(record.get(key, "") for key in ("locator", "url", "alternate_urls"))
-    pairs = re.findall(r"(?<![0-9])([0-9]{9})_([0-9]{5})(?![0-9])", text)
-    return [{"film": film, "image": int(image),
-             "url": f"https://www.familysearch.org/search/film/{film}?i={int(image) - 1}"}
-            for film, image in dict.fromkeys(pairs) if int(film) and int(image)]
+    for film, image in re.findall(r"(?<![0-9])([0-9]{9})_([0-9]{5})(?![0-9])", text):
+        if int(film) and int(image):
+            yield film, int(image)
+    # An intervening item number means the viewer may count from the start of that item.
+    pattern = r"\bDGS[ :#]+([0-9]{7,9})\b(?:[, ]+(?:image|imagen) +([0-9]{1,5})\b(?![.,][0-9]))?"
+    for film, image in re.findall(pattern, record.get("locator", ""), re.IGNORECASE):
+        if int(film):
+            yield film.zfill(9), int(image or 0) or None
+
+
+def film_images(record):
+    """Build one candidate FamilySearch link per explicit film and image, offline."""
+    return [{"film": film, "image": image,
+             "url": f"https://www.familysearch.org/search/film/{film}?i={image - 1}"}
+            for film, image in dict.fromkeys(film_references(record)) if image]
 
 
 def birth_window(event_ages: dict[str, int]) -> dict[str, object]:
