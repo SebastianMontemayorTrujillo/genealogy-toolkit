@@ -37,6 +37,9 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(hit["left_id"], "P1")
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
 
+            ledger.write_text("id,person,url,evidence_ids,authority,collection,alternate_urls,observation,private\n"
+                              "R1,Example,urn:test:1,R1 R3,Archive,Marriages,urn:test:3,Index,hidden\n"
+                              "R2,Other,urn:test:2,R2,Archive,Births,,Compare R3,hidden\n", encoding="utf-8")
             other = Path(folder) / "other.csv"
             other.write_text("child_id,child_name,parent_id,parent_name\nC1,Other,X,Example\n", encoding="utf-8")
             pairs = Path(folder) / "pairs.csv"
@@ -44,6 +47,12 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             params.args.extend(["--other", str(other), "--pairs", str(pairs)])
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
+                result = await client.call_tool("find_evidence", {"query": "r3"})
+                hit, = result.structuredContent["matches"]
+                self.assertEqual((hit["id"], hit["alternate_urls"]), ("R1", "urn:test:3"))
+                self.assertNotIn("private", hit)
+                result = await client.call_tool("find_evidence", {"query": "archive marriages"})
+                self.assertEqual(result.structuredContent["matches"], [hit])
                 shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C1"})
                 hit, = shared.structuredContent["matches"]
                 self.assertEqual((hit["left_id"], hit["right_id"]), ("P1", "X"))

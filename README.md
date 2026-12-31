@@ -71,6 +71,18 @@ The optional evidence ledger requires a unique ID, person and URL. Include the r
 id,source,person,relative,relation,access,locator,url,observation
 ```
 
+## Keep an archive index
+
+Keep a separate private `references.csv` for records you inspected. Use one row per document. Group a scan, its continuation, an index entry and a transcription only after you have checked they describe the same act. Two weddings on one page still get separate rows. Keep searches and unverified leads in the full ledger.
+
+```csv
+id,authority,collection,source,access,person,relative,relation,locator,url,alternate_urls,evidence_ids,observation
+```
+
+Use the primary ledger ID for `id` and include every related ID in `evidence_ids`, separated by spaces. Use one space-free ID per citation and assign it to one group only. Record the issuing office or archive, series, event date, volume, file, folio, act number and stable image identifier when available. Keep later copy dates separate. Describe the material actually read in `access`, for example `original_image`, `archive_abstract` or `archival_finding_aid`. Describe both the evidence and its limits in `observation`. Separate permanent alternative links with ` | `. Omit session parameters and private access links.
+
+To search this index, pass its path in place of the ledger to the [local MCP server](#optional-local-mcp-server). A grouped ID retrieves the whole record. Use the full ledger for the wording on a particular page.
+
 ## Run from the checkout
 
 ```sh
@@ -84,7 +96,7 @@ Omit the ledger option on the first run. Use a new output filename on each run. 
 ## Work through the queue
 
 1. Check the catalog for the place, event and year. Use the search terms as prompts. The catalog link opens the collection finder.
-2. Check name variants and search each possible spouse in both directions. The general and Mexico–US border searches use the given names and first surname. The spouse field is a search hypothesis. Use the site's forms if its URL format changes.
+2. Check name variants and search each possible spouse in both directions. The general and Mexico–US border searches use the given names and first surname. The spouse field is a search hypothesis. Use the site's forms if its URL format changes. For `child_birth_country` set to `Colombia` on both rows, the planner keeps the general search and uses Colombian parish and marriage collections for the other tasks. Enter the local search terms manually. Check civil offices and neighboring parishes separately.
 3. Review prior leads. The planner compares all name words against the person and relative fields, ignoring case, accents, punctuation and word order. Common names can produce false matches. Only the researcher can confirm a relationship.
 4. Add evidence to the local ledger and retain conflicting details in local Markdown. Keep original and index references together.
 
@@ -131,7 +143,7 @@ Configure the client to launch this command. Use absolute paths for the interpre
 "$venv/bin/python" "$PWD/local_mcp.py" "$case_dir/relationships.csv" "$case_dir/evidence.csv"
 ```
 
-- `find_evidence(query)` prioritizes an exact evidence ID. Otherwise it looks for every query word across the ledger fields. Evidence IDs must be unique regardless of case.
+- `find_evidence(query)` prioritizes an exact ID, including IDs in an archive group. Otherwise it looks for every query word across the ledger fields, including archive, collection and locator. Evidence IDs must be unique across rows regardless of case.
 - `find_relationships(query)` searches child and parent names, source, status and IDs. Use optional `child_id` and `parent_id` values to distinguish people with the same name. Add an optional `evidence_ids` column to link each claim to space-separated ledger IDs.
 
 These two text searches ignore accents and case. Narrow the query if `truncated` is true. Each response contains up to 20 matches.

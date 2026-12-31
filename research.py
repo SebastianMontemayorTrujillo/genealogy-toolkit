@@ -57,20 +57,24 @@ def plan(links, evidence, sources):
             raise ValueError("Duplicate parent in one research group.")
         details = " ".join(family[0].get(k, "") for k in
                            ("child_birth_year", "child_birth_state", "child_birth_country")).strip()
+        colombia = family[0].get("child_birth_country", "").casefold() == "colombia"
+        catalog = "parish_co" if colombia else "catalog"
         for p in family:
             name = p["parent_name"]
-            yield task(child, name, "Check original entry for parent", "catalog",
-                       sources["catalog"], f'"{child}" "{name}" {details}'.strip())
+            yield task(child, name, "Check original entry for parent", catalog,
+                       sources[catalog], f'"{child}" "{name}" {details}'.strip())
             single = {"name": search_name(p)}
             yield task(name, "", "Compare namesakes", "general",
                        "https://www.ancestry.com/search?" + urlencode(single), f'"{name}"')
             if len(family) == 2:
                 other = family[1] if p is family[0] else family[0]
                 pair = urlencode(dict(single, spouse=search_name(other)))
-                for key, base in (("general", "https://www.ancestry.com/search"),
-                                  ("border_mx", sources["border_mx"])):
-                    yield task(name, other["parent_name"], "Test possible spouse", key,
-                               base + "?" + pair, f'"{name}" "{other["parent_name"]}"')
+                key = "marriage_co" if colombia else "border_mx"
+                collection = sources[key] if colombia else sources[key] + "?" + pair
+                for source, url in (("general", "https://www.ancestry.com/search?" + pair),
+                                    (key, collection)):
+                    yield task(name, other["parent_name"], "Test possible spouse", source,
+                               url, f'"{name}" "{other["parent_name"]}"')
 
 
 def run(relationships, output, ledger=None):

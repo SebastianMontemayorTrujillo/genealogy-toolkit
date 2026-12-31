@@ -27,9 +27,11 @@ def serve(relationships, ledger, other=None, pairs=None):
     second = list(read_csv(local_path(other), REQUIRED)) if other else links
     reviewed = list(read_csv(local_path(pairs), PAIR)) if pairs else None
     records = list(read_csv(local_path(ledger), ("id", "person", "url")))
-    by_id = {row["id"].casefold(): row for row in records}
-    if len(by_id) != len(records):
-        raise ValueError("Duplicate evidence ID.")
+    by_id = {}
+    for row in records:
+        for key in [row["id"], *row.get("evidence_ids", "").split()]:
+            if by_id.setdefault(key.casefold(), row) is not row:
+                raise ValueError("Duplicate evidence ID.")
 
     server = FastMCP("Local genealogy", log_level="WARNING")
     hints = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -39,8 +41,8 @@ def serve(relationships, ledger, other=None, pairs=None):
         """Look up an exact evidence ID or match all keywords in up to 20 records."""
         record = by_id.get(query.strip().casefold())
         return search([record] if record else records, query,
-                      ("id", "person", "relative", "relation", "source", "access",
-                       "locator", "url", "observation"))
+                      ("id", "person", "relative", "relation", "source", "access", "authority",
+                       "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation"))
 
     @server.tool(annotations=hints)
     def find_relationships(query: str) -> dict[str, object]:

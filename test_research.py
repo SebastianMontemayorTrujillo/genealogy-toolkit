@@ -37,6 +37,18 @@ class PlannerTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             research.run(self.people, self.out)
 
+    def test_colombian_records_use_manual_collection_links(self):
+        rows = self.people.read_text(encoding="utf-8").splitlines()
+        self.people.write_text(rows[0] + ",child_birth_country\n" +
+                               "".join(row + ",COLOMBIA\n" for row in rows[1:]), encoding="utf-8")
+        research.run(self.people, self.out)
+        with self.out.open(encoding="utf-8", newline="") as stream:
+            tasks = [r for r in csv.DictReader(stream) if r["source"] != "general"]
+        self.assertEqual([r["source"] for r in tasks], ["parish_co", "marriage_co"] * 2)
+        for task in tasks:
+            self.assertFalse(urlsplit(task["url"]).query)
+            self.assertIn("Example", task["search_terms"])
+
     def test_rejects_symlink_into_git_and_harness_paths(self):
         repo = self.base / "tracked"
         (repo / ".git").mkdir(parents=True)

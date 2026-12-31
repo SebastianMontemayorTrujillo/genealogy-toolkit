@@ -18,11 +18,15 @@ For authorized browser lookups, use the Brave extension when available. Follow p
 
 For Monterrey historical references, use `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
 
+For Colombia, check the municipality in the national archive inventory. Distinguish a notary office from a parish and the civil registry locator from a birth record. Check surname variants in the Rosario catalog and identify the applicant's relationship to the person of interest. Use the registry's instructions to determine coverage before interpreting a missing result.
+
 ## Evaluate each claim
 
 Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.
 
 Treat search suggestions and user trees as leads. Count an index and its original as one source. Compare independently created records for explicit kinship, age, place and chronology. Shared residence alone cannot establish parentage. Keep conflicting candidates separate. Update the local notes with the conclusion, remaining uncertainty and the next record most likely to resolve it.
+
+Maintain a private [archive index](README.md#keep-an-archive-index). Check each grouped ID against its ledger and keep all page references together. Retain only citations when the provider restricts copying. Verify that every claimed link can be traced to evidence or an explicit family statement.
 
 ## Compare people
 
