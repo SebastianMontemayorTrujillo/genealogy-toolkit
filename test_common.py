@@ -1,4 +1,8 @@
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from common import compare, trace_ancestry
 
@@ -8,6 +12,22 @@ def edge(a, b, **extra):
 
 
 class CommonTest(unittest.TestCase):
+    def test_svg_output_is_private_and_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            links, image = Path(folder) / "links.csv", Path(folder) / "pair.svg"
+            links.write_text("child_id,child_name,parent_id,parent_name\n"
+                             "a,One,p,Parent\nb,Two,p,Parent\nx,Other,y,Ancestor\n", encoding="utf-8")
+            cmd = [sys.executable, Path(__file__).with_name("common.py"), links, "a"]
+            csv = subprocess.run([*cmd, "b"], check=True, capture_output=True)
+            self.assertTrue(csv.stdout.startswith(b"left_id,left_name,"))
+            for other, allowed in (("x", False), ("b", True), ("b", False)):
+                result = subprocess.run([*cmd, other, "--svg", image], capture_output=True)
+                self.assertEqual(result.returncode == 0, allowed)
+                self.assertEqual(result.stdout, b"")
+                self.assertEqual(image.exists(), other == "b")
+            self.assertEqual(image.stat().st_mode & 0o077, 0)
+            self.assertIn("Parent", image.read_text(encoding="utf-8"))
+
     def test_lineage_preserves_all_routes_without_unrelated_links(self):
         rows = [edge("a", "b", evidence_ids="R1", secret="hidden"), edge("a", "c"),
                 edge("b", "z"), edge("c", "z"), edge("z", "older"), edge("c", "other")]

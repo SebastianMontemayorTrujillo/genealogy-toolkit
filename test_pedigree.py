@@ -4,10 +4,48 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pedigree
+from common import compare
 from test_common import edge
 
 
 class PedigreeTest(unittest.TestCase):
+    def test_two_lineages_group_only_identical_routes(self):
+        rows = [edge("a", "b", verification_status="family_confirmed", evidence_ids="R1"),
+                edge("b", "x", verification_status="verified", evidence_ids="R2"),
+                edge("c", "x", secret="hidden"), edge("b", "y"), edge("c", "y"),
+                edge("a", "z"), edge("c", "z"), edge("x", "older")]
+        svg = pedigree.render_kinship(compare(rows, "a", rows, "c"))
+        doc = ET.fromstring(svg)
+        self.assertEqual(len(doc.findall(".//{*}g[@data-route]")), 2)
+        self.assertEqual(len(doc.findall(".//{*}path")), 7)
+        self.assertEqual(sorted(n.get("data-person") for n in doc.findall(".//{*}g[@data-person]")),
+                         sorted("abcxyacz"))
+        self.assertEqual({x.get("class") for x in doc.findall(".//{*}path")}, {"record", "family", "review"})
+        for item in ("R1", "R2", "family_confirmed"):
+            self.assertIn(item, svg)
+        for item in ("hidden", "older"):
+            self.assertNotIn(item, svg)
+
+    def test_kinship_handles_direct_descent_and_unsafe_labels(self):
+        rows = [edge("a", "b")]
+        for start, count in (("a", 0), ("b", 1)):
+            svg = pedigree.render_kinship(compare(rows, start, rows, "a"))
+            self.assertEqual(len(ET.fromstring(svg).findall(".//{*}path")), count)
+        rows[0]["child_name"] = "A & <script>"
+        self.assertNotIn("<script>", pedigree.render_kinship(compare(rows, "a", rows, "b")))
+        rows[0]["child_name"] = "bad\x00name"
+        with self.assertRaises(ValueError):
+            pedigree.render_kinship(compare(rows, "a", rows, "b"))
+        with self.assertRaises(ValueError):
+            pedigree.render_kinship([])
+
+    def test_unmapped_namesakes_are_distinct_across_files(self):
+        left, right = [edge("a", "b")], [edge("a", "b")]
+        hits = compare(left, "a", right, "a", [dict(left_id="b", right_id="b")])
+        svg = pedigree.render_kinship(hits)
+        self.assertIn("Person a [1]", svg)
+        self.assertIn("Person a [2]", svg)
+
     def test_order_repeated_paths_and_link_quality(self):
         rows = [edge("a", "b", verification_status="family_confirmed"),
                 edge("a", "c", verification_status="documented_parents", evidence_ids="R1 R2"),

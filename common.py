@@ -5,7 +5,7 @@ import sys
 from collections import deque
 from graphlib import CycleError, TopologicalSorter
 
-from research import local_path, read_csv
+from research import local_path, private_file, read_csv
 
 REQUIRED = ("child_id", "child_name", "parent_id", "parent_name")
 STEP = REQUIRED + ("verification_status", "evidence_ids")
@@ -124,6 +124,7 @@ if __name__ == "__main__":
     parser.add_argument("right_id")
     parser.add_argument("--other", help="Second local relationships CSV")
     parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
+    parser.add_argument("--svg", help="Write a new private two-column SVG instead of printing CSV")
     args = parser.parse_args()
     if bool(args.other) != bool(args.pairs):
         parser.error("Use --other and --pairs together.")
@@ -132,6 +133,15 @@ if __name__ == "__main__":
         second = list(read_csv(local_path(args.other), REQUIRED)) if args.other else first
         pairs = read_csv(local_path(args.pairs), PAIR) if args.pairs else None
         results = compare(first, args.left_id, second, args.right_id, pairs)
+        if args.svg is not None:
+            from pedigree import render_kinship
+            dest = local_path(args.svg)
+            if dest.suffix.lower() != ".svg":
+                raise ValueError("Choose an .svg output file.")
+            drawing = render_kinship(results)
+            with private_file(dest) as stream:
+                stream.write(drawing)
+            sys.exit(0)
     except (ValueError, OSError, csv.Error) as error:
         parser.error(str(error))
     sys.stdout.reconfigure(encoding="utf-8", newline="")

@@ -78,6 +78,7 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 hit, = shared.structured_content["matches"]
                 self.assertEqual(hit["left_id"], "P1")
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
+                self.assertNotIn("svg", shared.structured_content)
 
             ledger.write_text("id,person,url,evidence_ids,authority,collection,alternate_urls,observation,private\n"
                               "R1,Example,urn:test:1,R1 R3,Archive,Marriages,urn:test:3/000000001_00025,Index,hidden\n"
@@ -111,9 +112,14 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("private", hit)
                 result = await client.call_tool("find_evidence", {"query": "archive marriages"})
                 self.assertEqual(result.structured_content["matches"], [hit])
-                shared = await client.call_tool("common_ancestors", {"left_id": "C1", "right_id": "C1"})
+                shared = await client.call_tool("common_ancestors",
+                                                {"left_id": "C1", "right_id": "C1", "include_svg": True})
                 hit, = shared.structured_content["matches"]
                 self.assertEqual((hit["left_id"], hit["right_id"]), ("P1", "X"))
+                svg = shared.structured_content["svg"]
+                for text in ("Éxample", "Example", "Child", "Other", "R1"):
+                    self.assertIn(text, svg)
+                self.assertNotIn("hidden", svg)
                 lineage = await client.call_tool("trace_ancestry",
                                                  {"person_id": "C1", "ancestor_id": "P1"})
                 self.assertEqual(lineage.structured_content["path_count"], 1)

@@ -44,6 +44,8 @@ Maintain a private [archive index](README.md#keep-an-archive-index). Check each 
 
 Use `common_ancestors` or `common.py` with exact IDs. Across separate trees use only reviewed identity pairs. When the mapping is missing, propose candidates based on shared evidence for review and leave the files separate. Show each nearest shared ancestor, a path from each starting person, distances, evidence IDs and any unverified steps. Report no match as limited to the supplied records. Redact living relatives from any shareable summary by default.
 
+Use [the comparison drawing](README.md#draw-a-comparison) to put a document’s two lines beside each other. Keep people mentioned only in that case in a separate CSV. Compare the two terminal IDs. Check the generations and both sets of parents against the handwritten text. A file can be bound under the wrong year. Preserve the actual hearing date, the catalog dates, both film numbers and the image link. Group repeated drawings in one proceeding under the same reference.
+
 ## Draw and check an ancestor chart
 
 Follow the [SVG layout rules and commands](README.md#draw-a-private-svg-family-tree). Read the private CSV directly with `pedigree.py` on the local machine. Both MCP servers remain read-only. Treat example artwork as layout guidance only. Preserve the source order of parents and the supplied evidence status. Use `build_case.py --ancestor` to create a separate private CSV and SVG of the union of links on the requested paths. Preserve all IDs, statuses and evidence references.

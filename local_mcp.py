@@ -7,6 +7,7 @@ from mcp.server import MCPServer
 from mcp_tools import read_only_tools
 
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
+from pedigree import render_kinship
 from research import ROOT, birth_window, evidence_index, film_images, local_path, read_csv, tokens
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
@@ -124,14 +125,18 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None):
                 "missing_evidence_ids": [key for key in ids if key.casefold() not in by_id]}
 
     @tool
-    def common_ancestors(left_id: str, right_id: str) -> dict[str, object]:
+    def common_ancestors(left_id: str, right_id: str, include_svg: bool = False) -> dict[str, object]:
         """Find lowest shared ancestors by ID. Include evidence and uncertainty on both paths.
 
         With a second tree configured, right_id is from that tree. A match is a lead.
         A missing match only describes the supplied trees and reviewed identities.
+        Set include_svg for a private comparison drawing when there are matches.
         """
         matches = compare(links, left_id, second, right_id, reviewed)
-        return {"matches": matches, "separate_trees": reviewed is not None}
+        result = {"matches": matches, "separate_trees": reviewed is not None}
+        if include_svg and matches:
+            result["svg"] = render_kinship(matches)
+        return result
 
     server.run(transport="stdio")
 
