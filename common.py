@@ -11,6 +11,7 @@ REQUIRED = ("child_id", "child_name", "parent_id", "parent_name")
 STEP = REQUIRED + ("verification_status", "evidence_ids")
 PAIR = ("left_id", "right_id")
 SUMMARY = ("left_id", "left_name", "right_id", "right_name", "left_distance", "right_distance")
+COMPARISON_FIELDS = SUMMARY + ("side", "step") + STEP
 
 
 def _tree(rows, statuses=None):
@@ -124,6 +125,15 @@ def compare(left_rows, left_id, right_rows, right_id, pairs=None, *, statuses=No
     return sorted(results, key=lambda r: (r["left_distance"] + r["right_distance"], r["left_id"]))
 
 
+def comparison_rows(results):
+    """Yield CSV rows for both paths, including step zero for a starting ancestor."""
+    for result in results:
+        summary = [result[k] for k in SUMMARY]
+        for side in ("left", "right"):
+            for i, edge in enumerate(result[side + "_path"] or [{}], 1):
+                yield summary + [side, i if edge else 0] + [edge.get(k, "") for k in STEP]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("relationships")
@@ -154,11 +164,7 @@ if __name__ == "__main__":
         parser.error(str(error))
     sys.stdout.reconfigure(encoding="utf-8", newline="")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(SUMMARY + ("side", "step") + STEP)
-    for result in results:
-        for side in ("left", "right"):
-            for i, edge in enumerate(result[side + "_path"] or [{}], 1):
-                writer.writerow([result[k] for k in SUMMARY] + [side, i if edge else 0]
-                                + [edge.get(k, "") for k in STEP])
+    writer.writerow(COMPARISON_FIELDS)
+    writer.writerows(comparison_rows(results))
     if not results:
         print("No shared ancestor found in the supplied records and links.", file=sys.stderr)

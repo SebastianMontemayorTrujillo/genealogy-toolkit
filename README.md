@@ -89,6 +89,8 @@ The second command compares two people in one tree. Both print private CSV to st
 
 For a common ancestor at distances of at least two on both sides, cousin degree is the shorter distance minus one, and removals are the difference. A shared couple can explain a single relationship. Several different routes can coexist. Use the actual paths when interpreting these distances.
 
+For a repeatable private report, save the two starting IDs for each comparison separately from the results. In Python, pass each fresh `common.compare(...)` result to `common.comparison_rows`. Use `common.COMPARISON_FIELDS` for the CSV header and prepend the two starting IDs to each row when combining queries. Keep queries with no matches on the list for the next run. Regenerate the report after a correction to a name, citation or evidence status.
+
 ### Check how much depends on uncertain links
 
 Compare once with all links. Then repeat with the exact statuses you accept for this check. A tentative shortcut can hide an older common ancestor. Filtering the final results alone would miss that person.

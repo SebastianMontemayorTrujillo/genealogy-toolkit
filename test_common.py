@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from common import compare, trace_ancestry
+from common import COMPARISON_FIELDS, compare, comparison_rows, trace_ancestry
 
 
 def edge(a, b, **extra):
@@ -12,6 +12,15 @@ def edge(a, b, **extra):
 
 
 class CommonTest(unittest.TestCase):
+    def test_csv_preserves_zero_step_and_omits_private_fields(self):
+        tree = [edge("a", "b", evidence_ids="R1", note="private")]
+        rows = comparison_rows(compare(tree, "a", tree, "b"))
+        left, right = [dict(zip(COMPARISON_FIELDS, r, strict=True)) for r in rows]
+        self.assertEqual((left["side"], left["step"], left["evidence_ids"]), ("left", 1, "R1"))
+        self.assertEqual((right["side"], right["step"], right["child_id"]), ("right", 0, ""))
+        self.assertNotIn("private", left.values())
+        self.assertEqual(list(comparison_rows([])), [])
+
     def test_svg_output_is_private_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as folder:
             links, image = Path(folder) / "links.csv", Path(folder) / "pair.svg"
