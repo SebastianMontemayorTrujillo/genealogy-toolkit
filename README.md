@@ -10,6 +10,28 @@ Open this checkout in a local coding assistant. Substitute the private folder an
 
 If starting from family recollections, ask the assistant to organize them into the relationship format below, assign stable IDs, and use the planner before comparing. Matching names alone cannot establish shared ancestry.
 
+## Draw a private SVG family tree
+
+> From relationships.csv in my private family-records folder, draw a top-down SVG starting at A1. Include every known branch and a second view of the first six generations. Preserve disputed links, show me where the evidence runs out and verify the drawings locally. Keep all names and exports outside Git.
+
+Use the comparison CSV format below. Python 3.9+ and the standard library produce a standalone SVG with selectable text. The command runs offline. Choose a new filename for each drawing. The optional highlights take exact IDs and affect appearance only.
+
+```sh
+case_dir="$HOME/family-records"
+python3 pedigree.py "$case_dir/relationships.csv" A1 "$case_dir/tree.svg"
+python3 pedigree.py "$case_dir/relationships.csv" A1 "$case_dir/close.svg" --generations 6 --highlight A2 A3
+```
+
+### Reading and reproducing the layout
+
+1. Count the starting person as generation 01. Read downward to earlier generations. Enter each person's parents in the desired left-to-right order. A missing parent leaves the branch incomplete. No placeholder or inferred spouse is added.
+2. Each row follows the order of the children above it. Curves join the centers of the corresponding cards. The first two two-parent splits on each path determine the four branch colors. Single links preserve the current color.
+3. A shared ancestor repeats on each applicable path. The header counts distinct IDs. Bracketed numbers separate different people with the same display name within that drawing. Hover over a card in a browser to check its ID, the child it connects to, the original status and evidence IDs.
+4. Solid lines use the supplied statuses `documented_parents`, `documented_via_child_baptism`, `documented` or `verified`. Dots indicate `family_reported` or `family_confirmed`. Dashes and a question mark mark every other status, including blank, conflicting and compiled links. Each style applies to one parent link. Check every step of a proposed route in the ledger.
+5. Dark green marks the starting person and any requested highlights. Use stable IDs when comparing two drawings. The renderer stops on cycles, inconsistent IDs, duplicate links, more than two parents, or over 4,096 displayed positions. For a large tree, choose a nearer ancestor or limit the depth.
+
+The SVG includes names, IDs and evidence references, even in tooltips. Keep it private. To share a redacted view, prepare a separate approved CSV with safe labels and IDs and render it again. Read the [agent instructions](AGENTS.md) for optional local preview and checks.
+
 ## Compare local trees
 
 The comparison needs four UTF-8 CSV columns, `child_id,child_name,parent_id,parent_name`. Repeat a person's ID and display name consistently across their rows. Keep variants in the evidence ledger. Include `verification_status` and `evidence_ids` to retain uncertainty on each link. Keep competing hypotheses in separate snapshots. The comparator follows every supplied edge, including tentative ones.

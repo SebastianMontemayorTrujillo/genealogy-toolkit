@@ -27,3 +27,20 @@ Treat search suggestions and user trees as leads. Count an index and its origina
 ## Compare people
 
 Use `common_ancestors` or `common.py` with exact IDs. Across separate trees use only reviewed identity pairs. When the mapping is missing, propose candidates based on shared evidence for review and leave the files separate. Show each nearest shared ancestor, a path from each starting person, distances, evidence IDs and any unverified steps. Report no match as limited to the supplied records. Redact living relatives from any shareable summary by default.
+
+## Draw and check an ancestor chart
+
+Follow the [SVG layout rules and commands](README.md#draw-a-private-svg-family-tree). Read the private CSV directly with `pedigree.py` on the local machine. The MCP server remains read-only. Treat example artwork as layout guidance only. Preserve the source order of parents and the supplied evidence status. To illustrate competing paths, prepare a separate private CSV containing the union of the exact links on those paths. Preserve all IDs, statuses and evidence references.
+
+Inspect the result in an offline vector viewer. For a reproducible raster preview, use [resvg](https://github.com/linebender/resvg) if available. The optional installation below needs Cargo and access to crates.io. Run installation separately from work with private files. The SVG generator itself needs only Python.
+
+```sh
+cargo install --locked --version 0.51.0 --root "$HOME/.local" resvg
+```
+
+From a private directory, use a new preview path and owner-only permissions. Check the whole page, a crowded row, long names, accent marks, distinguishing numbers and all question marks. Confirm that each occurrence has one connector to its child, except for the root. Check that repeated paths have distinct positions and that the unique people and links agree with the reachable portion of the CSV. Avoid web-based viewers and public logs.
+
+```sh
+umask 077
+test ! -e preview.png && "$HOME/.local/bin/resvg" -w 1800 tree.svg preview.png
+```
