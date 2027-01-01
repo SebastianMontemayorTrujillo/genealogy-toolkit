@@ -16,6 +16,8 @@ Use `sources.csv` to select collections by event, jurisdiction, period and acces
 
 Start with existing evidence. If a [private journal](README.md#local-mcp-server) is configured, run `resume_research` first. Read its cited evidence and check the outstanding question before repeating a search. Query the local MCP server with `find_sources`, `find_relationships` and `find_evidence`. Use `get_evidence` for a group of IDs and `trace_ancestry` for all routes to a named ancestor. Save the ledger and relationships before appending the journal entry. The local server reloads changed inputs on the next case query. Verify the new journal entry and its cited IDs before resuming. For public historical profiles, the WikiTree command can identify leads using a single starting profile ID. Keep family files and credentials out of network requests.
 
+After a code or configuration change, check the client's tool list and look up the newest saved ID with `get_evidence(ids, individual=True)`. If the option or ID is missing, check the configured paths and reconnect with a fresh stdio process. Compare the result with the saved row before treating a missing match as evidence.
+
 For authorized browser lookups, use the Brave extension when available. Follow provider limits on automation. FamilySearch historical record searches require manual use of its site. Enter only the details needed for a search. Search both spouses in turn as the principal person, then look for records naming the couple as parents. Vary accents and surnames individually. Preserve the original spelling and surname order in the transcript.
 
 For Monterrey historical references, use `search_monterrey` and `read_monterrey_record` or `monterrey.py` with a public historical phrase. Read the relevant JSON description and cite the collection, volume, expediente and folio. Distinguish the municipal abstract from an original document.
@@ -24,7 +26,7 @@ For Nuevo León, Coahuila and San Luis Potosí civil and parish searches, enter 
 
 When an index gives a digital film number, use `locate_film` with the ledger ID and check the catalog for index or full-text coverage. Try `find_evidence("DGS 1234567")` to locate other entries on the film. Compare the town heading, volume, year, pagination and act number before using nearby frames. Confirm the selected image in the viewer. Record the stable link shown after opening the page. Write `DGS 1234567, image 12` for a full-film frame or `DGS 1234567, item 2, image 12` for an item-relative page. Never treat an item-relative number as a full-film frame. Keep both numbers when known. Count duplicate exposures once.
 
-Use `full_text_link` with separate required phrases to look for two people together. Check that both belong to the same entry. A name can span two witnesses or be a misread signature. When there is no match, drop the less certain phrase or search one spouse at a time. On mixed films compare the physical item slate with the viewer's numbering and inspect the column headings before assuming a register covers civil events.
+Use `full_text_link` with separate required phrases to look for two people together. Check that both belong to the same entry. A name can span two witnesses or be a misread signature. When there is no match, drop the less certain phrase or search one spouse at a time. On mixed films compare the physical item slate with the viewer's numbering. Check the parish heading and the event on the page. A confirmation list can appear among baptisms. Distinguish parents from sponsors and record the child's age separately from the sacrament date.
 
 Look for the marriage investigation in the weeks or months before the ceremony. A previous spouse or a sibling reporting a death can distinguish people sharing a name. Check the original handwriting even when the text search returns no matches.
 
@@ -44,7 +46,7 @@ For Guadalajara marriage dispensations, use `search_guadalajara` to find volumes
 
 Use `search_banrep` for public historical phrases in Colombian newspapers. Inspect the scanned page and record its date, issue, page and column. Check a second identifying detail before connecting a namesake to the tree.
 
-For a known publication date, use `find_newspaper_issues` with the title’s `nid` from the [Google News Archive](https://news.google.com/newspapers). It sends only a title ID and a date. Follow the dated link to check the issue. Record gaps as limits on coverage. Nearby dates can be years apart.
+For a known publication date, use `find_newspaper_issues` with the title’s `nid` from the [Google News Archive](https://news.google.com/newspapers). It sends only a title ID and a date. Follow the dated link and read the printed date on the relevant page. A scan can contain neighboring issues. Record conflicting catalog dates and gaps in coverage. Nearby dates can be years apart.
 
 ## Evaluate each claim
 
