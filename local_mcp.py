@@ -199,16 +199,18 @@ def serve(relationships, ledger, other=None, pairs=None, journal=None, reference
 
     @tool
     def common_ancestors(left_id: str, right_id: str, include_svg: bool = False,
-                         statuses: list[str] | None = None) -> dict[str, object]:
+                         statuses: list[str] | None = None, stop_at: list[str] | None = None) -> dict[str, object]:
         """Find lowest shared ancestors by ID. Include evidence and uncertainty on both paths.
 
         With a second tree configured, right_id is from that tree. A match is a lead.
         Optionally keep only exact verification statuses in both trees before finding matches.
+        Within one tree, stop_at keeps the specified IDs but skips their parents on both sides.
         A missing match only describes the supplied trees and reviewed identities.
         Set include_svg for a private comparison drawing when there are matches.
         """
         case = current()
-        matches = compare(case.links, left_id, case.second, right_id, case.reviewed, statuses=statuses)
+        matches = compare(case.links, left_id, case.second, right_id, case.reviewed, statuses=statuses,
+                          stop_at=stop_at)
         result = {"matches": matches, "separate_trees": case.reviewed is not None}
         if include_svg and matches:
             result["svg"] = render_kinship(matches)

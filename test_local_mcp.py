@@ -133,6 +133,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(hit["left_id"], "P1")
                 self.assertEqual(hit["left_path"][0]["verification_status"], "uncertain")
                 self.assertNotIn("svg", shared.structured_content)
+                cut = await client.call_tool("common_ancestors", {
+                    "left_id": "C1", "right_id": "C2", "stop_at": ["C1"], "include_svg": True})
+                self.assertEqual(cut.structured_content["matches"], [])
+                self.assertNotIn("svg", cut.structured_content)
 
             references = Path(folder) / "references.csv"
             header = "id,person,url,evidence_ids,alternate_urls,private\n"

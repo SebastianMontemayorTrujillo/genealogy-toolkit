@@ -101,6 +101,16 @@ uv run --locked python common.py "$case_dir/left.csv" A1 A2 --status documented_
 
 Each `--status` adds an allowed value. The filter applies to both inputs before tracing or drawing. Blank or missing statuses drop out. Keep the same IDs and reviewed identity pairs. A result with no paths means no route survived the selected statuses. Review the evidence behind each status separately.
 
+### Check a second family line
+
+A close match can hide another route to an older couple. Within a single tree, run the full comparison first. Then stop at a person on the known route to test what remains.
+
+```sh
+uv run --locked python common.py "$case_dir/left.csv" A1 A2 --stop-at P1
+```
+
+Each `--stop-at` keeps that exact ID available as a match and skips the links to its parents on both sides. Other paths to those parents remain available. Repeat the flag for several people or pass `stop_at=["P1"]` to `compare` or the local `common_ancestors` tool. You can combine this with status filters and SVG output. Record which IDs you used with the result. The original CSV stays intact. Comparisons between separate trees reject stop IDs because each file has its own ID space.
+
 ### Draw a comparison
 
 Add `--svg` to either command to write a new owner-only SVG in place of CSV output. No file is created when there is no match.

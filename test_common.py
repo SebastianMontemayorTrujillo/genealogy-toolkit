@@ -29,6 +29,8 @@ class CommonTest(unittest.TestCase):
             cmd = [sys.executable, Path(__file__).with_name("common.py"), links, "a"]
             csv = subprocess.run([*cmd, "b"], check=True, capture_output=True)
             self.assertTrue(csv.stdout.startswith(b"left_id,left_name,"))
+            cut = subprocess.run([*cmd, "b", "--stop-at", "a"], check=True, capture_output=True)
+            self.assertEqual(cut.stdout.splitlines(), csv.stdout.splitlines()[:1])
             for other, allowed in (("x", False), ("b", True), ("b", False)):
                 result = subprocess.run([*cmd, other, "--svg", image], capture_output=True)
                 self.assertEqual(result.returncode == 0, allowed)
@@ -76,6 +78,21 @@ class CommonTest(unittest.TestCase):
         for invalid in ([], [""], "seen"):
             with self.assertRaises(ValueError):
                 compare(tree, "a", tree, "b", statuses=invalid)
+
+    def test_stop_at_reveals_a_second_route_without_editing_the_tree(self):
+        tree = [edge("a", "p"), edge("p", "c"), edge("b", "c"), edge("c", "g"),
+                edge("a", "d"), edge("d", "g", evidence_ids="R1")]
+        older, = compare(tree, "a", tree, "b", stop_at=["p", "g"])
+        self.assertEqual((older["left_id"], older["left_path"][-1]["evidence_ids"]), ("g", "R1"))
+        self.assertEqual(compare(tree, "a", tree, "b")[0]["left_id"], "c")
+        for bad in ([], ["missing"], "p"):
+            with self.assertRaises(ValueError):
+                compare(tree, "a", tree, "b", stop_at=bad)
+        with self.assertRaises(ValueError):
+            compare(tree, "a", tree.copy(), "b", [], stop_at=["c"])
+        tree.append(edge("g", "a"))
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            compare(tree, "a", tree, "b", stop_at=["g"])
 
     def test_explicit_crosswalk_only_and_no_extra_columns(self):
         a = [edge("a", "p", evidence_ids="R1", verification_status="uncertain", secret="hidden"),

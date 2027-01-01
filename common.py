@@ -82,9 +82,17 @@ def trace_ancestry(rows, person_id, ancestor_id, *, statuses=None):
     return counts[person_id], links
 
 
-def compare(left_rows, left_id, right_rows, right_id, pairs=None, *, statuses=None):
-    """Use the same list twice for one tree. Distinct trees require an explicit crosswalk."""
+def compare(left_rows, left_id, right_rows, right_id, pairs=None, *, statuses=None, stop_at=None):
+    """Use the same list twice for one tree. Stop IDs remain matchable in a single tree."""
     left, lp = _tree(left_rows, statuses)
+    if stop_at is not None:
+        if pairs is not None or left_rows is not right_rows:
+            raise ValueError("Stop IDs apply only to comparisons within one tree.")
+        if not stop_at or isinstance(stop_at, str) or any(key not in lp for key in stop_at):
+            raise ValueError("Supply one or more existing person IDs as stop points.")
+        ancestor_order(lp)  # A cut must not conceal a cycle in the selected links.
+        for key in stop_at:
+            lp[key] = {}
     graph = {key: set(links) for key, links in lp.items()}
     if pairs is None:
         if left_rows is not right_rows:
@@ -142,6 +150,8 @@ if __name__ == "__main__":
     parser.add_argument("--other", help="Second local relationships CSV")
     parser.add_argument("--pairs", help="Reviewed left_id,right_id links between trees")
     parser.add_argument("--status", action="append", help="Keep links with this verification_status in both trees. Repeat to allow more.")
+    parser.add_argument("--stop-at", action="append", metavar="ID",
+                        help="Within one tree, keep this person but skip their parents. Repeat for more IDs.")
     parser.add_argument("--svg", help="Write a new private two-column SVG instead of printing CSV")
     args = parser.parse_args()
     if bool(args.other) != bool(args.pairs):
@@ -150,7 +160,8 @@ if __name__ == "__main__":
         first = list(read_csv(local_path(args.relationships), REQUIRED))
         second = list(read_csv(local_path(args.other), REQUIRED)) if args.other else first
         pairs = read_csv(local_path(args.pairs), PAIR) if args.pairs else None
-        results = compare(first, args.left_id, second, args.right_id, pairs, statuses=args.status)
+        results = compare(first, args.left_id, second, args.right_id, pairs, statuses=args.status,
+                          stop_at=args.stop_at)
         if args.svg is not None:
             from pedigree import render_kinship
             dest = local_path(args.svg)
