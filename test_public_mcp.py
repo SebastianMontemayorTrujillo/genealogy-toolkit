@@ -81,8 +81,10 @@ class RosarioTest(unittest.TestCase):
         page2 = page.replace("1/1", "1/2") + page.replace("1/1", "2/2").replace("00001", "00002")
         send.return_value = io.BytesIO(page2.encode("latin1"))
         self.assertEqual([m["id"] for m in rosario.search_rosario("Ejemplo")["matches"]], ["00001", "00002"])
-        send.return_value = io.BytesIO("No se encontraron registros en el catálogo".encode("latin1"))
-        self.assertEqual(rosario.search_rosario("Ejemplo")["total"], 0)
+        for notice in ("No se encontraron registros en el catálogo",
+                       "<font color=red>No se encontraron registros</font> en el catálogo"):
+            send.return_value = io.BytesIO(notice.encode("latin1"))
+            self.assertEqual(rosario.search_rosario("Ejemplo")["total"], 0)
         for bad in ("Unavailable", page.replace("1/1", "1/2"), page.replace("00001", "x")):
             send.return_value = io.BytesIO(bad.encode("latin1"))
             with self.assertRaises(ValueError):

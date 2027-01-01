@@ -18,11 +18,11 @@ def search_rosario(query: str) -> dict[str, object]:
                                         Opcion="libre", prefijo="TW_", indice_base=0, resaltar="S"),
                                    encoding="latin1")
     page = read_public(url).decode("latin1")
-    if "No se encontraron registros en el catálogo" in page:
-        return {"url": url, "total": 0, "matches": [], "truncated": False}
-    records = []
     # A numbered entry can span separate student and family tables.
     portions = re.split(r"\b\d+/(\d+)<br>", page)
+    if len(portions) == 1 and "No se encontraron registros en el catálogo" in clean(page):
+        return {"url": url, "total": 0, "matches": [], "truncated": False}
+    records = []
     for entry in portions[2::2]:
         pairs = re.findall(r"<td class=td1>(.*?)</td>\s*<td class=td2>(.*?)</td>", entry, re.S)
         # Repeated labels (e.g. birthplace) refer to the preceding person.
