@@ -110,6 +110,31 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             record_link(birth_place="Town", birth_from=1800)
 
+    def test_life_event_filters_survive_relative_searches(self):
+        from urllib.parse import parse_qs, urlsplit
+        from research import record_link
+
+        links = record_link("Example", father_given="Ari", mother_given="Bea", parent_fallbacks=True,
+                            birth_place="North", birth_to=1810, death_place=" Río & Mar ",
+                            death_from=1860, death_to=1899, exact_death_place=True, exact_years=True)
+        for url in links.values():
+            params = parse_qs(urlsplit(url).query)
+            self.assertNotIn("q.birthLikePlace.exact", params)
+            self.assertEqual(params["q.birthLikeDate.exact"], ["on"])
+            self.assertEqual(params["q.deathLikePlace"], ["Río & Mar"])
+            self.assertEqual(params["q.deathLikePlace.exact"], ["on"])
+            self.assertEqual(params["q.deathLikeDate.from"], ["1860"])
+            self.assertEqual(params["q.deathLikeDate.to"], ["1899"])
+            self.assertEqual(params["q.deathLikeDate.exact"], ["on"])
+        url = record_link("Example", birth_place="East", exact_birth_place=True, death_from=1860)["url"]
+        self.assertIn("q.birthLikePlace.exact=on", url)
+        self.assertNotIn("LikeDate.exact", url)
+        for args in ({"death_from": True}, {"death_to": 10000}, {"death_from": 0},
+                     {"death_from": 1860, "death_to": 1859}, {"exact_birth_place": True},
+                     {"exact_death_place": True, "death_place": " "}, {"exact_years": True}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                record_link("Example", **args)
+
     async def test_private_snapshot_over_stdio(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -137,6 +162,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                                                 "mother_given": "Bea", "birth_to": 1810, "parent_fallbacks": True})
                 self.assertTrue(result.structured_content["father_url"].endswith(
                     "?q.surname=Example&q.fatherGivenName=Ari&q.birthLikeDate.to=1810"))
+                result = await client.call_tool("record_link", {"given": "Example", "death_from": 1882,
+                                                "death_place": "Bay", "exact_death_place": True})
+                self.assertTrue(result.structured_content["url"].endswith(
+                    "q.deathLikePlace=Bay&q.deathLikePlace.exact=on&q.deathLikeDate.from=1882"))
                 result = await client.call_tool("full_text_link", {"phrases": ["Pine Hill", "Lake"]})
                 self.assertEqual(result.structured_content["url"],
                                  "https://www.familysearch.org/en/search/full-text/results?"

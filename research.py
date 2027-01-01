@@ -128,11 +128,15 @@ def record_link(surname: str = "", given: str = "", spouse_surname: str = "", sp
                 father_surname: str = "", father_given: str = "", mother_surname: str = "",
                 mother_given: str = "", film: str = "", exact_surnames: bool = False,
                 birth_place: str = "", birth_from: int | None = None, birth_to: int | None = None,
-                parent_fallbacks: bool = False) -> dict[str, str]:
+                parent_fallbacks: bool = False, *, death_place: str = "",
+                death_from: int | None = None, death_to: int | None = None,
+                exact_birth_place: bool = False, exact_death_place: bool = False,
+                exact_years: bool = False) -> dict[str, str]:
     """Build an offline FamilySearch record search. Supply only parents to look for siblings.
 
-    Film is an optional DGS. Birth years are inclusive. With a child's surname, parent_fallbacks
-    also tries each parent's given name separately. Opening a link sends its fields to FamilySearch.
+    Film is an optional DGS. Birth and death ranges are inclusive. Use exact_years for strict
+    bounds on all supplied ranges. With a child's surname, parent_fallbacks also tries each
+    parent's given name separately. Opening a link sends its fields to FamilySearch.
     """
     names = {"surname": surname, "givenName": given, "spouseSurname": spouse_surname,
              "spouseGivenName": spouse_given, "fatherSurname": father_surname,
@@ -148,15 +152,30 @@ def record_link(surname: str = "", given: str = "", spouse_surname: str = "", sp
         raise ValueError("Supply at least one name.")
     if film:
         params["q.filmNumber"] = _dgs(film)
-    if birth_place.strip():
-        params["q.birthLikePlace"] = birth_place.strip()
-    for bound, year in (("from", birth_from), ("to", birth_to)):
-        if year is not None:
-            if type(year) is not int or not 1 <= year <= 9999:
-                raise ValueError("Use a birth year from 1 to 9999.")
-            params["q.birthLikeDate." + bound] = str(year)
-    if birth_from is not None and birth_to is not None and birth_from > birth_to:
-        raise ValueError("Birth years must be in chronological order.")
+    if exact_years and all(y is None for y in (birth_from, birth_to, death_from, death_to)):
+        raise ValueError("Supply at least one year for exact_years.")
+    for event, place, exact, start, end in (
+        ("birth", birth_place.strip(), exact_birth_place, birth_from, birth_to),
+        ("death", death_place.strip(), exact_death_place, death_from, death_to),
+    ):
+        prefix = f"q.{event}Like"
+        if place:
+            params[prefix + "Place"] = place
+        if exact:
+            if not place:
+                raise ValueError(f"Supply a {event} place for an exact match.")
+            params[prefix + "Place.exact"] = "on"
+        if start is None and end is None:
+            continue
+        for bound, year in (("from", start), ("to", end)):
+            if year is not None:
+                if type(year) is not int or not 1 <= year <= 9999:
+                    raise ValueError(f"Use a {event} year from 1 to 9999.")
+                params[prefix + "Date." + bound] = str(year)
+        if start is not None and end is not None and start > end:
+            raise ValueError(f"{event.title()} years must be in chronological order.")
+        if exact_years:
+            params[prefix + "Date.exact"] = "on"
 
     def url(fields):
         return "https://www.familysearch.org/en/search/record/results?" + urlencode(fields, quote_via=quote)
