@@ -4,6 +4,7 @@ from mcp.server import MCPServer
 import banrep
 import dataviva
 import monterrey
+import popayan
 import rosario
 import uanl
 import wikitree
@@ -26,6 +27,7 @@ def search_monterrey(keyword: str, offset: int = 0) -> dict[str, object]:
 tool(monterrey.read_record, name="read_monterrey_record")
 tool(rosario.search_rosario)
 tool(dataviva.search_dataviva)
+tool(popayan.search_popayan)
 tool(banrep.search_banrep)
 
 

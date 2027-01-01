@@ -12,29 +12,13 @@ from mcp_tools import read_only_tools
 from common import PAIR, REQUIRED, compare, trace_ancestry as trace_paths
 from pedigree import render_kinship
 from research import (ROOT, birth_window, evidence_index, evidence_keys, film_images, film_references,
-                      full_text_link, local_path, read_csv, record_link, tokens)
+                      full_text_link, local_path, read_csv, record_link, search, searchable)
 
 RECORD_FIELDS = ("id", "person", "relative", "relation", "source", "access", "authority",
                  "collection", "locator", "url", "alternate_urls", "evidence_ids", "observation")
 LINK_FIELDS = ("child_id", "child_name", "parent_id", "parent_name", "parent_role", "source",
                "verification_status", "candidate_status", "evidence_ids")
 JOURNAL_FIELDS = ("date", "topic", "person_id", "evidence_ids", "finding", "next_step")
-
-
-def searchable(rows, columns):
-    entries = []
-    for row in rows:
-        entry = {key: row[key] for key in columns if key in row}
-        entries.append((entry, tokens(" ".join(entry.values()))))
-    return entries
-
-
-def search(entries, query, offset=0, *, allow_empty=False):
-    wanted = tokens(query)
-    if (not wanted and not (allow_empty and not query.strip())) or offset < 0:
-        raise ValueError("Enter a name, keyword or ID and a nonnegative offset.")
-    matches = [entry for entry, words in entries if wanted <= words]
-    return {"matches": matches[offset:offset + 20], "truncated": len(matches) > offset + 20}
 
 
 def journal_entries(path, by_id):

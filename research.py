@@ -51,6 +51,22 @@ def tokens(text):
     return set(re.findall(r"[^\W_]+", "".join(c for c in folded if not unicodedata.combining(c))))
 
 
+def searchable(rows, columns):
+    entries = []
+    for row in rows:
+        entry = {key: row[key] for key in columns if key in row}
+        entries.append((entry, tokens(" ".join(entry.values()))))
+    return entries
+
+
+def search(entries, query, offset=0, *, allow_empty=False):
+    wanted = tokens(query)
+    if (not wanted and not (allow_empty and not query.strip())) or offset < 0:
+        raise ValueError("Enter a name, keyword or ID and a nonnegative offset.")
+    matches = [entry for entry, words in entries if wanted <= words]
+    return {"matches": matches[offset:offset + 20], "truncated": len(matches) > offset + 20}
+
+
 def given_variants(name):
     """Keep the supplied name first, then try one distinctive word at a time."""
     if not name:

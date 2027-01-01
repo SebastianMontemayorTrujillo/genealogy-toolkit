@@ -245,9 +245,14 @@ This server takes no local case paths. It sends explicit arguments to public ser
 | `read_monterrey_record(collection, volume, expediente, folio)` | Fetches the catalog description for one locator. |
 | `find_uanl_issues(period, page=1)` | Lists [UANL newspaper issues](https://hemerotecadigital.uanl.mx/items/browse) by YYYY-MM or YYYY-MM-DD. This queries publication dates only. |
 | `search_rosario(query)` | Reads up to 25 [Universidad del Rosario](https://appsweb.urosario.edu.co/ABCD/opac_archiur/php/inicio_base.php) student abstracts. Repeated labels retain their order. Narrow the query if truncated. |
+| `search_popayan(query, offset=0)` | Finds all query words in any order in the [Popayán inventory](https://www.archivogeneral.gov.co/sites/default/files/Estructura_Web/catalogos/03.Arquidiocesis%20de%20Popayan.pdf). Returns up to 20 entries with the PDF page and a possible DataViva call number. |
 | `search_dataviva(query, offset=0, exact_call_number=False)` | Searches the [Colombian open catalog](https://www.datos.gov.co/Cultura/DATAVIVA/r5h9-7h58/about_data). Set `exact_call_number=True` and pass the complete `signatura_codificacion` to retrieve a cited file. Public entries with a positive image count include `gallery_url`. The description search link remains broader. |
 | `search_banrep(query, offset=0)` | Searches the [Colombian historical newspaper library](https://babel.banrepcultural.org/digital/collection/p17054coll26) for an exact phrase in catalog fields and machine-read text. Returns up to 20 issue dates, titles and links. Increase the offset by 20 while `truncated` is true. |
 | `wikitree_paths(child, ancestor, generations=5)` | Sends the starting profile and depth to WikiTree and filters for the target locally. |
+
+A general heading such as *Matrimonios* may cover several couples. Try `search_popayan("dispensas 1770")`, then call `search_dataviva` with a returned `candidate_signatura` and `exact_call_number=True`. Verify the place, date and names in the filmed index and the original pages. Keep the printed `mfn`, `legajo` and `rollo` alongside the folio. Letter suffixes need a manual lookup.
+
+The first Popayán search downloads a fixed 14.8 MB public PDF, verifies its checksum and indexes 34,158 entries in memory once per server session. The query stays local. Accents and case are optional. Try alternate spellings separately. Some entries have no description, and the inventory can omit names.
 
 Newspaper searches use the public [CONTENTdm query service](https://help.oclc.org/Metadata_Services/CONTENTdm_classic_version/Advanced_website_customization/API_Reference/CONTENTdm_classic_version_API). For example, try `search_banrep("ferrocarril del norte")`. Check the issue image and neighboring columns. A name on a membership list can identify a group without establishing a family relationship. Hyphenated line breaks and spelling variations can hide matches.
 

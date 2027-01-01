@@ -8,8 +8,47 @@ from urllib.parse import parse_qs, urlsplit
 
 import banrep
 import dataviva
+import popayan
 import rosario
 import uanl
+
+
+class PopayanTest(unittest.TestCase):
+    def test_inventory_fields_and_multiple_pages(self):
+        text = ("ARCHIVO GENERAL DE LA NACION MFN......: 0001\nLEGAJO....: 00012 ROLLO No.: 007\n"
+                "LUGAR Y FECHAS.: 1720\fDESCRIPCION....: Ejemplo de Río Verde.\nTEMAS...: TIERRAS.\n"
+                "SOPORTE....: Microfilme\nARCHIVO GENERAL DE LA NACION MFN......: 0002\n"
+                "LEGAJO....: 0012A ROLLO No.:\nLUGAR Y FECHAS.: 1721\n")
+        first, other = popayan.records(text)
+        self.assertEqual((first["legajo"], first["rollo"], first["fecha"], first["pagina"]),
+                         ("00012", "007", "1720", "2"))
+        self.assertEqual(first["candidate_signatura"], "CO.AGN.AP.APO..12")
+        self.assertEqual(first["descripcion"], "Ejemplo de Río Verde.")
+        self.assertEqual(first["temas"], "TIERRAS.")
+        self.assertFalse(other["candidate_signatura"] or other["rollo"] or other["descripcion"])
+        with self.assertRaises(ValueError):
+            list(popayan.records(text.replace("0002", "0003")))
+        with patch("popayan.inventory", return_value=popayan.searchable([first] * 21, popayan.COLUMNS)):
+            result = popayan.search_popayan("verde rio 1720")
+            self.assertTrue(result["truncated"])
+            item, = popayan.search_popayan("RÍO", 20)["matches"]
+            self.assertEqual(item["url"], popayan.URL + "#page=2")
+            self.assertFalse(popayan.search_popayan("Río 1721")["matches"])
+
+    @patch("public_http.urlopen")
+    def test_validate_before_extracting(self, send):
+        popayan.inventory.cache_clear()
+        for query, offset in [("...", 0), ("x" * 101, 0), ("Example", -1)]:
+            with self.assertRaises(ValueError):
+                popayan.search_popayan(query, offset)
+        send.assert_not_called()
+        send.return_value = io.BytesIO(b"not the catalog")
+        with self.assertRaisesRegex(ValueError, "inventory changed"):
+            popayan.search_popayan("Example")
+        self.assertEqual(send.call_args.args[0].full_url, popayan.URL)
+        send.return_value = io.BytesIO(b"1234")
+        with self.assertRaisesRegex(ValueError, "too large"):
+            popayan.read_public(popayan.URL, limit=3)
 
 
 class BanrepTest(unittest.TestCase):
@@ -150,6 +189,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
             invalid = {"search_monterrey": {"keyword": " "},
                        "search_rosario": {"query": " "},
                        "search_dataviva": {"query": " "},
+                       "search_popayan": {"query": " "},
                        "search_banrep": {"query": " "},
                        "read_monterrey_record": {"collection": "x", "volume": "1", "expediente": "1", "folio": "2"},
                        "wikitree_paths": {"child": "Not an ID", "ancestor": "Example-1"},
@@ -162,6 +202,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIn({"search_monterrey": "public historical phrase",
                                "search_rosario": "historical name",
                                "search_dataviva": "nonnegative offset",
+                               "search_popayan": "nonnegative offset",
                                "search_banrep": "historical phrase",
                                "read_monterrey_record": "archive locator",
                                "wikitree_paths": "WikiTree IDs",
