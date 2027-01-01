@@ -85,6 +85,31 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 record_link(**kwargs)
 
+    def test_sibling_search_keeps_child_and_bounds_without_guessing_surnames(self):
+        from urllib.parse import parse_qs, urlsplit
+        from research import record_link
+
+        links = record_link("Example", "Child", spouse_given="Other", father_given="Ari",
+                            father_surname="One", mother_given="Bea", mother_surname="Two",
+                            birth_place=" Río & Mar ", birth_from=1800, birth_to=1810,
+                            film="001234567", exact_surnames=True, parent_fallbacks=True)
+        child = {"q.surname": ["Example"], "q.surname.exact": ["on"], "q.givenName": ["Child"],
+                 "q.filmNumber": ["1234567"], "q.birthLikePlace": ["Río & Mar"],
+                 "q.birthLikeDate.from": ["1800"], "q.birthLikeDate.to": ["1810"]}
+        for role, name in (("father", "Ari"), ("mother", "Bea")):
+            self.assertEqual(parse_qs(urlsplit(links[role + "_url"]).query),
+                             {**child, "q." + role + "GivenName": [name]})
+        self.assertIn("q.motherSurname.exact=on", links["url"])
+        for args in ({"father_surname": "One", "mother_given": "Bea"},
+                     {"surname": "Example", "mother_given": "Bea"}):
+            self.assertEqual(record_link(**args, parent_fallbacks=True), record_link(**args))
+        for args in ({"birth_from": 0}, {"birth_to": 10000}, {"birth_from": True},
+                     {"birth_from": 1800, "birth_to": 1799}):
+            with self.assertRaises(ValueError):
+                record_link(surname="Example", **args)
+        with self.assertRaises(ValueError):
+            record_link(birth_place="Town", birth_from=1800)
+
     async def test_private_snapshot_over_stdio(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -108,6 +133,10 @@ class LocalServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.structured_content["url"],
                                  "https://www.familysearch.org/en/search/record/results?"
                                  "q.fatherGivenName=Two&q.motherSurname=One")
+                result = await client.call_tool("record_link", {"surname": "Example", "father_given": "Ari",
+                                                "mother_given": "Bea", "birth_to": 1810, "parent_fallbacks": True})
+                self.assertTrue(result.structured_content["father_url"].endswith(
+                    "?q.surname=Example&q.fatherGivenName=Ari&q.birthLikeDate.to=1810"))
                 result = await client.call_tool("full_text_link", {"phrases": ["Pine Hill", "Lake"]})
                 self.assertEqual(result.structured_content["url"],
                                  "https://www.familysearch.org/en/search/full-text/results?"

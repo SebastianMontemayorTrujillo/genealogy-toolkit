@@ -126,10 +126,13 @@ def _dgs(film):
 
 def record_link(surname: str = "", given: str = "", spouse_surname: str = "", spouse_given: str = "",
                 father_surname: str = "", father_given: str = "", mother_surname: str = "",
-                mother_given: str = "", film: str = "", exact_surnames: bool = False) -> dict[str, str]:
+                mother_given: str = "", film: str = "", exact_surnames: bool = False,
+                birth_place: str = "", birth_from: int | None = None, birth_to: int | None = None,
+                parent_fallbacks: bool = False) -> dict[str, str]:
     """Build an offline FamilySearch record search. Supply only parents to look for siblings.
 
-    Film is an optional DGS. Opening the link sends the names to FamilySearch.
+    Film is an optional DGS. Birth years are inclusive. With a child's surname, parent_fallbacks
+    also tries each parent's given name separately. Opening a link sends its fields to FamilySearch.
     """
     names = {"surname": surname, "givenName": given, "spouseSurname": spouse_surname,
              "spouseGivenName": spouse_given, "fatherSurname": father_surname,
@@ -145,7 +148,29 @@ def record_link(surname: str = "", given: str = "", spouse_surname: str = "", sp
         raise ValueError("Supply at least one name.")
     if film:
         params["q.filmNumber"] = _dgs(film)
-    return {"url": "https://www.familysearch.org/en/search/record/results?" + urlencode(params, quote_via=quote)}
+    if birth_place.strip():
+        params["q.birthLikePlace"] = birth_place.strip()
+    for bound, year in (("from", birth_from), ("to", birth_to)):
+        if year is not None:
+            if type(year) is not int or not 1 <= year <= 9999:
+                raise ValueError("Use a birth year from 1 to 9999.")
+            params["q.birthLikeDate." + bound] = str(year)
+    if birth_from is not None and birth_to is not None and birth_from > birth_to:
+        raise ValueError("Birth years must be in chronological order.")
+
+    def url(fields):
+        return "https://www.familysearch.org/en/search/record/results?" + urlencode(fields, quote_via=quote)
+
+    links = {"url": url(params)}
+    if parent_fallbacks and "q.surname" in params:
+        for role in ("father", "mother"):
+            key = "q." + role + "GivenName"
+            if key in params:
+                subset = {k: v for k, v in params.items()
+                          if k == key or not k.startswith(("q.father", "q.mother", "q.spouse"))}
+                if subset != params:
+                    links[role + "_url"] = url(subset)
+    return links
 
 
 def full_text_link(phrases: list[str], film: str = "") -> dict[str, str]:
