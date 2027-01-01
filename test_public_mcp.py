@@ -41,6 +41,25 @@ class BanrepTest(unittest.TestCase):
 
 class DataVivaTest(unittest.TestCase):
     @patch("dataviva.read_public")
+    def test_call_number_and_public_scans(self, get):
+        key = "EXAMPLE.SC.1,2,D.3"
+        row = {"url": {"url": dataviva.ARCHIVE + "/detail/" + "b" * 24},
+               "signatura_codificacion": key, "acceso": "Público", "cantidad_imagenes": "8"}
+        get.return_value = json.dumps([row])
+        item, = dataviva.search_dataviva(key, exact_call_number=True)["matches"]
+        params = parse_qs(urlsplit(get.call_args.args[0]).query)
+        self.assertEqual(params["signatura_codificacion"], [key])
+        self.assertNotIn("$q", params)
+        self.assertEqual(item["cantidad_imagenes"], "8")
+        self.assertEqual(item["gallery_url"], "https://dataviva.archivogeneral.gov.co/gallery/" + "b" * 24)
+        with self.assertRaisesRegex(ValueError, "different call number"):
+            dataviva.search_dataviva(key + "0", exact_call_number=True)
+        get.return_value = json.dumps([dict(row, cantidad_imagenes="0"), dict(row, acceso="Restringido"),
+                                       dict(row, cantidad_imagenes="unknown")])
+        for item in dataviva.search_dataviva("Example")["matches"]:
+            self.assertNotIn("gallery_url", item)
+
+    @patch("dataviva.read_public")
     def test_window_and_links(self, get):
         with self.assertRaises(ValueError):
             dataviva.search_dataviva("Test", -1)
