@@ -244,12 +244,15 @@ This server takes no local case paths. It sends explicit arguments to public ser
 |---|---|
 | `search_monterrey(keyword, offset=0)` | Finds up to 20 locators per page in the [Monterrey catalog](https://www.monterrey.gob.mx/ArchivoHistorico/). |
 | `read_monterrey_record(collection, volume, expediente, folio)` | Fetches the catalog description for one locator. |
+| `search_guadalajara(query, volume="", offset=0)` | Finds titles in the [Guadalajara volunteer indexes](https://guadalajaradispensas.wordpress.com/about/) by keyword or year. Supply a returned `volume` to search the lines of one post. |
 | `find_uanl_issues(period, page=1)` | Lists [UANL newspaper issues](https://hemerotecadigital.uanl.mx/items/browse) by YYYY-MM or YYYY-MM-DD. This queries publication dates only. |
 | `search_rosario(query)` | Reads up to 25 [Universidad del Rosario](https://appsweb.urosario.edu.co/ABCD/opac_archiur/php/inicio_base.php) student abstracts. Repeated labels retain their order. Narrow the query if truncated. |
 | `search_popayan(query, offset=0)` | Finds all query words in any order in the [Popayán inventory](https://www.archivogeneral.gov.co/sites/default/files/Estructura_Web/catalogos/03.Arquidiocesis%20de%20Popayan.pdf). Returns up to 20 entries with the PDF page and a possible DataViva call number. |
 | `search_dataviva(query, offset=0, exact_call_number=False)` | Searches the [Colombian open catalog](https://www.datos.gov.co/Cultura/DATAVIVA/r5h9-7h58/about_data). Set `exact_call_number=True` and pass the complete `signatura_codificacion` to retrieve a cited file. Public entries with a positive image count include `gallery_url`. The description search link remains broader. |
 | `search_banrep(query, offset=0)` | Searches the [Colombian historical newspaper library](https://babel.banrepcultural.org/digital/collection/p17054coll26) for an exact phrase in catalog fields and machine-read text. Returns up to 20 issue dates, titles and links. Increase the offset by 20 while `truncated` is true. |
 | `wikitree_paths(child, ancestor, generations=5)` | Sends the starting profile and depth to WikiTree and filters for the target locally. |
+
+For Guadalajara, try `search_guadalajara("matrimonios 1815")`, then search a place or surname in a returned volume. The server fetches the public post list once per session and individual posts on demand. Search words stay local. Each page returns up to 20 hits. Increase `offset` by 20 while `truncated` is true. Years come from titles and can include gaps. Words can appear in any order on the same line. Accents and case are optional. Keep leading zeros on image numbers. Verify the index reading and film in the original register.
 
 A general heading such as *Matrimonios* may cover several couples. Try `search_popayan("dispensas 1770")`, then call `search_dataviva` with a returned `candidate_signatura` and `exact_call_number=True`. Verify the place, date and names in the filmed index and the original pages. Keep the printed `mfn`, `legajo` and `rollo` alongside the folio. Letter suffixes need a manual lookup.
 

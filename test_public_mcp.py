@@ -8,9 +8,56 @@ from urllib.parse import parse_qs, urlsplit
 
 import banrep
 import dataviva
+import guadalajara
 import popayan
 import rosario
 import uanl
+
+
+class GuadalajaraTest(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(guadalajara.volumes.cache_clear)
+        self.addCleanup(guadalajara.lines.cache_clear)
+        self.url = f"https://{guadalajara.SITE}/2020/01/02/matrimonios-1700-1705-1708-1710/"
+        self.catalog = {"found": 1, "posts": [{"title": "Matrimonios 1700–1705, 1708, 1710", "URL": self.url}]}
+
+    @patch("guadalajara.read_public")
+    def test_ranges_entries_and_local_query(self, read):
+        content = "<p>0001 <em>R&iacute;o</em> Verde &amp; Sol<br/>0002 Pinar</p>" * 21
+        read.side_effect = [json.dumps(self.catalog), json.dumps({"URL": self.url, "content": content})]
+        find = guadalajara.search_guadalajara
+        for year in ("1706", "1709"):
+            self.assertEqual(find(year)["matches"], [])
+        item, = find("1703 matrimonios")["matches"]
+        with self.assertRaisesRegex(ValueError, "exact volume"):
+            find("verde", "../verde")
+        result = find("sol rio", item["volume"])
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["url"], self.url)
+        self.assertEqual(find("verde", item["volume"], 20)["matches"], [{"text": "0001 Río Verde & Sol"}])
+        self.assertEqual(find("sol pinar", item["volume"])["matches"], [])
+        self.assertEqual(read.call_count, 2)
+        self.assertNotIn("verde", str(read.call_args_list))
+
+    @patch("guadalajara.read_public")
+    def test_catalog_pages(self, read):
+        posts = [{"title": "Ordenes 1790", "URL": f"{self.url[:-1]}-{i}/"} for i in range(100)]
+        read.side_effect = [json.dumps({"found": 101, "posts": posts}), json.dumps(dict(self.catalog, found=101))]
+        self.assertEqual(guadalajara.search_guadalajara("1703")["matches"][0]["url"], self.url)
+        self.assertIn("page=2", read.call_args.args[0])
+
+    @patch("guadalajara.read_public")
+    def test_incomplete_or_misdirected_provider_response(self, read):
+        find = guadalajara.search_guadalajara
+        read.side_effect = map(json.dumps, [dict(self.catalog, found=2), self.catalog,
+                                           {"URL": "https://example.org/", "content": "text"},
+                                           {"URL": self.url, "content": "<p></p>"}])
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            find("1701")
+        item, = find("1701")["matches"]
+        for message in ("volume", "Empty"):
+            with self.assertRaisesRegex(ValueError, message):
+                find("test", item["volume"])
 
 
 class PopayanTest(unittest.TestCase):
@@ -187,6 +234,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
             await client.initialize()
             methods = (await client.list_tools()).tools
             invalid = {"search_monterrey": {"keyword": " "},
+                       "search_guadalajara": {"query": " "},
                        "search_rosario": {"query": " "},
                        "search_dataviva": {"query": " "},
                        "search_popayan": {"query": " "},
@@ -200,6 +248,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
                 result = await client.call_tool(tool.name, invalid[tool.name])
                 self.assertTrue(result.is_error)
                 self.assertIn({"search_monterrey": "public historical phrase",
+                               "search_guadalajara": "nonnegative offset",
                                "search_rosario": "historical name",
                                "search_dataviva": "nonnegative offset",
                                "search_popayan": "nonnegative offset",
