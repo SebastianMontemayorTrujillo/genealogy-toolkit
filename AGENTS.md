@@ -44,6 +44,8 @@ For Guadalajara marriage dispensations, use `search_guadalajara` to find volumes
 
 Use `search_banrep` for public historical phrases in Colombian newspapers. Inspect the scanned page and record its date, issue, page and column. Check a second identifying detail before connecting a namesake to the tree.
 
+For a known publication date, use `find_newspaper_issues` with the title’s `nid` from the [Google News Archive](https://news.google.com/newspapers). It sends only a title ID and a date. Follow the dated link to check the issue. Record gaps as limits on coverage. Nearby dates can be years apart.
+
 ## Evaluate each claim
 
 Inspect the original image when available. Record the source key, stable record link, volume, page or image, access limits and the wording that supports or contradicts the link. Distinguish a missing result from an inaccessible volume.

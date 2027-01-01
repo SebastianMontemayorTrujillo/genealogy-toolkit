@@ -5,6 +5,7 @@ import banrep
 import dataviva
 import guadalajara
 import monterrey
+import news_archive
 import popayan
 import rosario
 import uanl
@@ -31,6 +32,7 @@ tool(rosario.search_rosario)
 tool(dataviva.search_dataviva)
 tool(popayan.search_popayan)
 tool(banrep.search_banrep)
+tool(news_archive.find_newspaper_issues)
 
 
 @tool

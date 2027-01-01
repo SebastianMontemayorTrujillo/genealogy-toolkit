@@ -9,9 +9,43 @@ from urllib.parse import parse_qs, urlsplit
 import banrep
 import dataviva
 import guadalajara
+import news_archive
 import popayan
 import rosario
 import uanl
+
+
+class NewsArchiveTest(unittest.TestCase):
+    @patch("news_archive.read_public")
+    def test_dates_gaps_and_links(self, read):
+        nid = "Test_1234-ab"
+        base = f"https://news.google.com/newspapers?nid={nid}&dat="
+        link = base + "19040229&printsec=frontpage&hl=en"
+        first = {"start_date": "19040201", "end_date": "19040228", "num_res": 0}
+        second = {"start_date": "19040229", "end_date": "19040229", "num_res": 1,
+                  "editions": [{"href_url": link}]}
+        def page(*rows):
+            obj = {"name": "Gazette", "summary_data": rows, "b_mode": 0}
+            return f"<script>_OC_RunBrowse({json.dumps(obj)});</script>".encode()
+
+        find = news_archive.find_newspaper_issues
+        for key, day in [("bad&nid=1234", "1904-01-01"), (nid, "1904-1-01"), (nid, "1903-02-29")]:
+            with self.assertRaises(ValueError):
+                find(key, day)
+        read.assert_not_called()
+        read.return_value = page(first, second)
+        result = find(nid, "1904-02-20")
+        read.assert_called_once_with(base + "19040220&b_mode=0", limit=1_000_000)
+        self.assertEqual(result["status"], "gap")
+        self.assertEqual(result["gap"], {"from": "1904-02-01", "to": "1904-02-28"})
+        self.assertEqual(result["issues"], [{"date": "1904-02-29", "count": 1, "url": link}])
+        self.assertEqual(find(nid, "1904-02-29")["status"], "listed")
+        self.assertEqual(find(nid, "1904-03-01")["status"], "unknown")
+        for bad in (b"<html>consent</html>", page(first, first), page(dict(second, editions=[])),
+                    page(dict(second, editions=[{"href_url": "https://example.org/"}]))):
+            read.return_value = bad
+            with self.assertRaisesRegex(ValueError, "calendar"):
+                find(nid, "1904-02-20")
 
 
 class GuadalajaraTest(unittest.TestCase):
@@ -239,6 +273,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
                        "search_dataviva": {"query": " "},
                        "search_popayan": {"query": " "},
                        "search_banrep": {"query": " "},
+                       "find_newspaper_issues": {"nid": "bad", "day": "1910-01-01"},
                        "read_monterrey_record": {"collection": "x", "volume": "1", "expediente": "1", "folio": "2"},
                        "wikitree_paths": {"child": "Not an ID", "ancestor": "Example-1"},
                        "find_uanl_issues": {"period": "1901"}}
@@ -253,6 +288,7 @@ class PublicServerTest(unittest.IsolatedAsyncioTestCase):
                                "search_dataviva": "nonnegative offset",
                                "search_popayan": "nonnegative offset",
                                "search_banrep": "historical phrase",
+                               "find_newspaper_issues": "12-character nid",
                                "read_monterrey_record": "archive locator",
                                "wikitree_paths": "WikiTree IDs",
                                "find_uanl_issues": "YYYY-MM"}[tool.name], result.content[0].text)
